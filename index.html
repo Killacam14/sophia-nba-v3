@@ -1,0 +1,2809 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sophia NBA v3.0 — Live Snapshot Monte Carlo Engine</title>
+    <script src="https://cdn.tailwindcss.com">
+function sophiaClassifyTrend(player) {
+    const l5 = Number(player?.l5Avg ?? player?.last5 ?? NaN);
+    const l10 = Number(player?.l10Avg ?? player?.last10 ?? NaN);
+    const base = Number(player?.seasonAvg ?? player?.ppg ?? player?.avg ?? NaN);
+    if (Number.isFinite(l5) && Number.isFinite(base) && base > 0) {
+        const delta = (l5 - base) / base;
+        if (delta <= -0.12) return 'cold';
+        if (delta >= 0.12) return 'hot';
+    }
+    if (Number.isFinite(l10) && Number.isFinite(base) && base > 0 && l10 < base * 0.9) {
+        return 'cold';
+    }
+    return player?.trend || 'neutral';
+}
+window.sophiaColdFallbackApplied = true;
+
+</script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        slate: {
+                            950: '#070b14',
+                            900: '#0f172a',
+                            850: '#162033',
+                            800: '#1e293b',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        input[type="range"] { -webkit-appearance: none; appearance: none; background: transparent; cursor: pointer; }
+        input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 999px; background: #1e293b; }
+        input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; height: 18px; width: 18px; border-radius: 50%; background: #10b981; border: 2px solid #0f172a; margin-top: -6px; box-shadow: 0 0 10px rgba(16, 185, 129, 0.5); transition: transform 0.15s ease; }
+        input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.15); }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased min-h-screen flex flex-col">
+    <!-- Top Navigation / Header -->
+    <header class="border-b border-slate-800/80 bg-slate-900/70 backdrop-blur-md sticky top-0 z-20">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-500 flex items-center justify-center shadow-lg shadow-emerald-500/20">
+                    <svg class="w-6 h-6 text-slate-950" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
+                    </svg>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-white">SOPHIA NBA <span class="text-emerald-400">v3.0</span></h1>
+                        <span class="px-2 py-0.5 text-[11px] font-mono font-semibold rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">10,000 ITERATIONS</span>
+                    </div>
+                    <p class="text-xs text-slate-400">Live Snapshot Engine • 30 Teams / 530 Players • 2026–27 Season</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-3 self-start sm:self-auto">
+                <div class="text-right hidden md:block">
+                    <p id="headerDataBadge" class="text-[11px] font-mono text-slate-400">SNAPSHOT: <span class="text-emerald-400">LOADING...</span></p>
+                    <p id="headerSlateLabel" class="text-[11px] font-mono text-slate-500">SLATE: CHECKING LOCAL SNAPSHOT</p>
+                </div>
+                <button id="reloadSnapshotBtn" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-xs font-bold text-emerald-300 border border-emerald-500/30 transition">Reload Snapshot</button>
+                <button id="resetBtn" type="button" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700 transition">Reset Filters</button>
+            </div>
+        </div>
+        <!-- Primary Navigation Tabs -->
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex gap-5 overflow-x-auto border-t border-slate-800/60">
+            <button type="button" data-tab="sim" class="main-tab-btn whitespace-nowrap py-3 text-xs font-bold uppercase tracking-wider border-b-2 border-emerald-400 text-emerald-400 transition">Tonight's Sim Box Score</button>
+            <button type="button" data-tab="quickplay" class="main-tab-btn whitespace-nowrap py-3 text-xs font-bold uppercase tracking-wider border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition">Quick Play & Action Hub</button>
+            <button type="button" data-tab="lookup" class="main-tab-btn whitespace-nowrap py-3 text-xs font-bold uppercase tracking-wider border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition">Player Lookup & Trends</button>
+            <button type="button" data-tab="leaders" class="main-tab-btn whitespace-nowrap py-3 text-xs font-bold uppercase tracking-wider border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition">League Leaders</button>
+            <button type="button" data-tab="ledger" class="main-tab-btn whitespace-nowrap py-3 text-xs font-bold uppercase tracking-wider border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition">Bankroll & Ledger</button>
+        </div>
+    </header>
+
+    <!-- Snapshot Health Banner -->
+    <div id="snapshotAlertBanner" class="hidden bg-rose-500/15 border-b border-rose-500/40 px-4 py-2.5 text-center text-xs font-mono text-rose-200"></div>
+
+    <!-- Main Content Container -->
+    <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 flex-1">
+
+        <!-- =============================================================== -->
+        <!-- TAB 1: TONIGHT'S SIM BOX SCORE                                  -->
+        <!-- =============================================================== -->
+        <div id="tab-sim" class="tab-panel space-y-6">
+
+            <!-- Slate & Simulation Control Bar -->
+            <section class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl space-y-4">
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-end">
+                    <div class="lg:col-span-5 space-y-1.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <label class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Today's Active Matchup</label>
+                            <span id="activeSlateBadge" class="px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20 font-mono text-[10px] font-bold text-emerald-300">LIVE SNAPSHOT</span>
+                        </div>
+                        <select id="matchupFilter" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-white focus:outline-none focus:border-emerald-500"></select>
+                        <p id="syncStatusNote" class="text-[11px] font-mono text-slate-400">Reading ./nba_snapshot.json...</p>
+                    </div>
+
+                    <div class="lg:col-span-4 space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <label for="hitRateSlider" class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Min. Sim Hit-Rate Floor</label>
+                            <div class="flex items-center gap-2">
+                                <span id="sliderValueLabel" class="font-mono text-sm font-extrabold text-emerald-400">75%</span>
+                                <button id="quick75Btn" type="button" class="px-2 py-0.5 rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-[10px] font-mono font-bold text-emerald-300 transition">75% Default</button>
+                            </div>
+                        </div>
+                        <input id="hitRateSlider" type="range" min="10" max="95" step="5" value="75" class="w-full">
+                        <p id="inlineRateNote" class="text-[11px] text-slate-400">Showing integer floors hitting &ge; <span class="text-emerald-400 font-semibold">75%</span> in 10,000 sims</p>
+                    </div>
+
+                    <div class="lg:col-span-3 flex flex-wrap lg:justify-end gap-2">
+                        <div class="inline-flex rounded-xl bg-slate-950 p-1 border border-slate-800">
+                            <button type="button" data-subview="hit" class="subview-btn px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-500/20 text-emerald-300 transition">Season Hit %</button>
+                            <button type="button" data-subview="proj" class="subview-btn px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-400 hover:text-slate-200 transition">Fair Proj</button>
+                        </div>
+                        <button id="rosterDepthBtn" type="button" class="px-3 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-[11px] font-semibold text-slate-300 transition">Depth: Active Rotation</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Active Matchup Banner -->
+            <section class="bg-gradient-to-r from-slate-900 via-slate-900 to-slate-850 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div>
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <h2 id="bannerTitle" class="text-lg sm:text-xl font-extrabold text-white">Loading Matchup...</h2>
+                        <span id="bannerTotalBadge" class="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 font-mono text-xs font-bold text-emerald-300">PROJ TOTAL: 224.0</span>
+                    </div>
+                    <p id="bannerSubtitle" class="text-xs text-slate-400 mt-1">Lineups and injury statuses sync automatically from ESPN snapshots</p>
+                </div>
+                <span id="bannerFloorBadge" class="self-start sm:self-center px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 font-mono text-xs font-bold text-emerald-400">ACTIVE FLOOR: 75%</span>
+            </section>
+
+            <!-- Simulated Away & Home Box Scores -->
+            <section id="boxScoresContainer" class="space-y-6"></section>
+
+            <!-- Ticket & Prop Leg Analyzer + Betslip -->
+            <section id="legInspector" class="bg-slate-900/95 border border-slate-800 rounded-2xl p-4 sm:p-6 shadow-2xl space-y-5">
+                <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-slate-800 pb-4">
+                    <div>
+                        <span class="text-[11px] font-mono font-bold uppercase tracking-wider text-cyan-400">Prop &amp; Parlay Engine</span>
+                        <h3 id="inspectorTitle" class="text-base sm:text-lg font-extrabold text-white mt-0.5">Select any player stat cell above to inspect or stack a leg</h3>
+                        <p id="inspectorDesc" class="text-xs text-slate-400 mt-0.5">Adjust custom alt-lines (X+), enter FanDuel odds to compare against calibrated 10,000-sim fair odds, and stack SGP / SGP+ tickets.</p>
+                    </div>
+
+                    <div id="inspectorControls" class="hidden flex flex-wrap items-center gap-2.5">
+                        <div class="flex items-center gap-1.5 bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5">
+                            <label for="customLineInput" class="text-[11px] font-mono text-slate-400">LINE (X+):</label>
+                            <input id="customLineInput" type="number" step="1" min="1" class="w-14 bg-transparent font-mono text-sm font-bold text-white focus:outline-none">
+                        </div>
+                        <div class="flex items-center gap-1 bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5">
+                            <span class="text-[11px] font-mono text-slate-400">BOOK ODDS:</span>
+                            <button id="toggleBookOddsSignBtn" type="button" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 font-mono text-xs font-bold text-cyan-300">+/-</button>
+                            <input id="bookOddsInput" type="text" value="-115" class="w-16 bg-transparent font-mono text-sm font-bold text-cyan-300 focus:outline-none">
+                        </div>
+                        <button id="addLegToSlipBtn" type="button" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-xs font-extrabold text-slate-950 shadow-lg shadow-emerald-500/20 transition">+ Add to Betslip</button>
+                    </div>
+                </div>
+
+                <div id="inspectorMetrics" class="hidden grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                    <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+                        <p class="text-[10px] font-mono uppercase text-slate-400">Sophia Score</p>
+                        <p id="inspSophiaVal" class="font-mono text-base font-extrabold text-emerald-400 mt-1">—</p>
+                    </div>
+                    <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+                        <p class="text-[10px] font-mono uppercase text-slate-400">10K Sim Hit %</p>
+                        <p id="inspExactSimVal" class="font-mono text-base font-bold text-white mt-1">—</p>
+                    </div>
+                    <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+                        <p class="text-[10px] font-mono uppercase text-slate-400">Fair Sim Odds</p>
+                        <p id="inspFairOddsVal" class="font-mono text-base font-bold text-slate-200 mt-1">—</p>
+                    </div>
+                    <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+                        <p class="text-[10px] font-mono uppercase text-slate-400">Book Price Check</p>
+                        <p id="inspTaxStatusVal" class="font-mono text-sm font-bold text-emerald-400 mt-1">—</p>
+                    </div>
+                    <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+                        <p class="text-[10px] font-mono uppercase text-slate-400">Realistic EV</p>
+                        <p id="inspEvVal" class="font-mono text-base font-bold text-emerald-400 mt-1">—</p>
+                    </div>
+                    <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+                        <p class="text-[10px] font-mono uppercase text-slate-400">Fair Proj vs Avg</p>
+                        <p id="inspMeanVal" class="font-mono text-sm font-bold text-cyan-300 mt-1">—</p>
+                    </div>
+                </div>
+
+                <div id="ticketSlipPanel" class="space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h4 class="text-sm font-extrabold text-white">Betslip &amp; Whole-Ticket Analyzer</h4>
+                            <span id="slipLegCountBadge" class="px-2 py-0.5 rounded-full bg-slate-800 font-mono text-[11px] font-bold text-emerald-400">0 Legs</span>
+                            <span id="slipTypeBadge" class="px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/30 font-mono text-[11px] font-bold text-cyan-300">Empty</span>
+                            <span id="ticketVerdictBadge" class="hidden px-2.5 py-0.5 rounded-full font-mono text-[11px] font-extrabold">GO</span>
+                        </div>
+                        <button id="clearSlipBtn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 transition">Clear Ticket</button>
+                    </div>
+
+                    <p id="ticketVerdictReason" class="hidden text-xs text-slate-300 bg-slate-950/90 border border-slate-800 rounded-xl px-3.5 py-2"></p>
+                    <div id="dropTrapPanel" class="hidden space-y-1.5"></div>
+
+                    <div id="slipLegsList" class="space-y-2">
+                        <div class="rounded-xl border border-dashed border-slate-800 py-5 text-center text-xs text-slate-500">
+                            No legs stacked yet. Click any box score stat cell above or send a ticket from Quick Play.
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+                        <div class="lg:col-span-6 grid grid-cols-2 sm:grid-cols-4 gap-3">
+                            <div>
+                                <p class="text-[10px] font-mono uppercase text-slate-400">Book Ticket Odds</p>
+                                <p id="slipTotalOdds" class="font-mono text-base font-extrabold text-white mt-0.5">—</p>
+                                <p id="slipBaseOddsNote" class="text-[10px] font-mono text-slate-500"></p>
+                            </div>
+                            <div>
+                                <p class="text-[10px] font-mono uppercase text-slate-400">Joint Sim Hit %</p>
+                                <p id="slipSimHitRate" class="font-mono text-base font-bold text-cyan-300 mt-0.5">—</p>
+                            </div>
+                            <div>
+                                <p class="text-[10px] font-mono uppercase text-slate-400">Fair Ticket Odds</p>
+                                <p id="slipFairTicketOdds" class="font-mono text-base font-bold text-slate-200 mt-0.5">—</p>
+                            </div>
+                            <div>
+                                <p class="text-[10px] font-mono uppercase text-slate-400">Ticket EV</p>
+                                <p id="slipTicketEv" class="font-mono text-base font-extrabold text-emerald-400 mt-0.5">—</p>
+                            </div>
+                        </div>
+
+                        <div class="lg:col-span-6 flex flex-wrap items-center lg:justify-end gap-2.5">
+                            <div class="flex items-center gap-1.5 bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5">
+                                <label for="profitBoostSelect" class="text-[10px] font-mono uppercase text-slate-400">Boost:</label>
+                                <select id="profitBoostSelect" class="bg-transparent font-mono text-xs font-bold text-amber-300 focus:outline-none">
+                                    <option value="0">0% None</option>
+                                    <option value="10">+10%</option>
+                                    <option value="20">+20%</option>
+                                    <option value="25">+25%</option>
+                                    <option value="30">+30%</option>
+                                    <option value="50">+50%</option>
+                                    <option value="100">+100%</option>
+                                </select>
+                            </div>
+                            <div class="flex items-center gap-1.5 bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5">
+                                <label for="wagerInput" class="text-[10px] font-mono uppercase text-slate-400">Wager $</label>
+                                <input id="wagerInput" type="number" min="1" step="1" value="10" class="w-14 bg-transparent font-mono text-xs font-bold text-white focus:outline-none">
+                            </div>
+                            <div class="text-right font-mono text-[11px] px-1">
+                                <div class="text-slate-400">To Win: <span id="slipToWinVal" class="text-white font-bold">$0.00</span></div>
+                                <div class="text-slate-400">Exp Profit: <span id="slipExpProfitVal" class="text-emerald-400 font-bold">$0.00</span></div>
+                            </div>
+                            <button id="saveSlipWatchlistBtn" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 transition">Save Watchlist</button>
+                            <button id="lockSlipToLedgerBtn" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-xs font-extrabold text-slate-950 transition">Log Live Bet</button>
+                        </div>
+                    </div>
+                    <p id="lockLedgerFeedback" class="hidden text-xs font-mono text-emerald-400"></p>
+                </div>
+            </section>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- TAB 2: QUICK PLAY & ACTION HUB                                  -->
+        <!-- =============================================================== -->
+        <div id="tab-quickplay" class="tab-panel hidden space-y-6">
+            <section class="bg-slate-900/80 border border-slate-800/80 rounded-2xl p-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <h2 class="text-xs font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
+                        Suggested Tickets — Best Build Per Category
+                    </h2>
+                    <button id="cycleSpotlightBtn" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 font-mono text-[11px] font-bold text-cyan-300 transition">Cycle Tickets →</button>
+                </div>
+                <div id="gotdQpGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+            </section>
+
+            <section class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-4">
+                <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h2 class="text-base sm:text-lg font-extrabold text-white">Quick Play &amp; Action Hub — Live Slate</h2>
+                            <span id="qpCountBadge" class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 font-mono text-[11px] font-bold text-emerald-300">0 Slips</span>
+                        </div>
+                        <p class="text-xs text-slate-400 mt-0.5">Filter by Single-Game SGP vs. Multi-Game SGP+, category, or target odds. Send any slip straight to Betslip to input your FanDuel lines &amp; Profit Boost.</p>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                        <div class="inline-flex rounded-xl bg-slate-950 p-1 border border-slate-800 gap-1">
+                            <button type="button" data-qp-scope="all" class="qp-scope-pill px-3 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-500/20 text-emerald-300 transition">All Slips</button>
+                            <button type="button" data-qp-scope="single" class="qp-scope-pill px-3 py-1.5 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white transition">Single Game (SGP)</button>
+                            <button type="button" data-qp-scope="multi" class="qp-scope-pill px-3 py-1.5 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white transition">Multi-Game (SGP+)</button>
+                        </div>
+
+                        <div class="inline-flex rounded-xl bg-slate-950 p-1 border border-slate-800 gap-1">
+                            <button type="button" data-qp-sort="sophia" class="qp-sort-pill px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-cyan-500/20 text-cyan-300 transition">Sophia Score</button>
+                            <button type="button" data-qp-sort="prob" class="qp-sort-pill px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white transition">Sim Hit %</button>
+                            <button type="button" data-qp-sort="ev" class="qp-sort-pill px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white transition">Ticket EV</button>
+                            <button type="button" data-qp-sort="odds" class="qp-sort-pill px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white transition">Fair Odds</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <div class="inline-flex flex-wrap rounded-xl bg-slate-950 p-1 border border-slate-800 gap-1">
+                        <button type="button" data-qp-cat="all" class="qp-cat-pill px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-500/20 text-emerald-300 transition">All Categories</button>
+                        <button type="button" data-qp-cat="Bankroll Builder" class="qp-cat-pill px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white transition">Bankroll Builders (1-2L)</button>
+                        <button type="button" data-qp-cat="Core Play" class="qp-cat-pill px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white transition">Core Plays (+150–+350)</button>
+                        <button type="button" data-qp-cat="Sniper Play" class="qp-cat-pill px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white transition">Sniper (+400–+800)</button>
+                        <button type="button" data-qp-cat="Mega Lotto" class="qp-cat-pill px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white transition">Mega Lotto / Floor Stack (6-12L)</button>
+                    </div>
+
+                    <div class="inline-flex flex-wrap rounded-xl bg-slate-950 p-1 border border-slate-800 gap-1">
+                        <button type="button" data-qp-odds="all" class="qp-odds-pill px-2.5 py-1 rounded-lg text-[11px] font-bold bg-cyan-500/20 text-cyan-300 transition">All Odds</button>
+                        <button type="button" data-qp-odds="100" class="qp-odds-pill px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white transition">+100+</button>
+                        <button type="button" data-qp-odds="250" class="qp-odds-pill px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white transition">+250+</button>
+                        <button type="button" data-qp-odds="500" class="qp-odds-pill px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white transition">+500+</button>
+                        <button type="button" data-qp-odds="1000" class="qp-odds-pill px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white transition">+1000+</button>
+                    </div>
+                </div>
+
+                <div id="quickPlayCardsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+            </section>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <section class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-3">
+                    <h3 class="text-sm font-extrabold text-white">High-Conviction Floor Anchors (&ge; 75% Sim Hit)</h3>
+                    <div id="quickPlayAnchorsList" class="space-y-2"></div>
+                </section>
+                <section class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-3">
+                    <h3 class="text-sm font-extrabold text-white">Tonight's Role &amp; Injury Usage Spotlights</h3>
+                    <div id="quickPlaySpotlightsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+                </section>
+            </div>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- TAB 3: PLAYER LOOKUP & TRENDS                                   -->
+        <!-- =============================================================== -->
+        <div id="tab-lookup" class="tab-panel hidden space-y-6">
+            <section class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                <div>
+                    <h2 class="text-base sm:text-lg font-extrabold text-white">Hot / Cold Radar (L5 / L10)</h2>
+                    <p class="text-xs text-slate-400">Synced live from ./nba_snapshot.json across today's scheduled teams and automatic ESPN injury designations.</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <input id="playerSearchInput" type="text" placeholder="Search today's players..." class="bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 w-56">
+                    <select id="lookupTeamFilter" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold text-slate-200 focus:outline-none focus:border-emerald-500">
+                        <option value="ALL">All Today's Teams</option>
+                    </select>
+                    <select id="lookupTrendFilter" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold text-slate-200 focus:outline-none focus:border-emerald-500">
+                        <option value="ALL">All Form / Status</option>
+                        <option value="STARRED">Starred Tonight</option>
+                                <option value="HOT">Hot (L5/L10)</option>
+                                <option value="COLD">Cold (L5/L10)</option>
+                        <option value="GTD">GTD Watch</option>
+                        <option value="OUT">OUT (Injured)</option>
+                    </select>
+                </div>
+            </section>
+
+            <section id="playerLookupGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></section>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- TAB 4: LEAGUE LEADERS                                           -->
+        <!-- =============================================================== -->
+        <div id="tab-leaders" class="tab-panel hidden space-y-6">
+            <section class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-base sm:text-lg font-extrabold text-white">2026–27 NBA League Leaders</h2>
+                    <p id="leadersSubtitle" class="text-xs text-slate-400">Live 2026–27 regular-season per-game averages from ./nba_snapshot.json (min. 5 GP).</p>
+                </div>
+                <div id="leaderCategoryButtons" class="flex flex-wrap gap-1.5">
+                    <button type="button" data-cat="pts" class="leader-cat-btn px-3 py-1.5 rounded-xl bg-emerald-500 text-xs font-extrabold text-slate-950">PPG</button>
+                    <button type="button" data-cat="reb" class="leader-cat-btn px-3 py-1.5 rounded-xl bg-slate-800 text-xs font-bold text-slate-300 hover:text-white">RPG</button>
+                    <button type="button" data-cat="ast" class="leader-cat-btn px-3 py-1.5 rounded-xl bg-slate-800 text-xs font-bold text-slate-300 hover:text-white">APG</button>
+                    <button type="button" data-cat="tpm" class="leader-cat-btn px-3 py-1.5 rounded-xl bg-slate-800 text-xs font-bold text-slate-300 hover:text-white">3PM</button>
+                    <button type="button" data-cat="stl" class="leader-cat-btn px-3 py-1.5 rounded-xl bg-slate-800 text-xs font-bold text-slate-300 hover:text-white">SPG</button>
+                    <button type="button" data-cat="blk" class="leader-cat-btn px-3 py-1.5 rounded-xl bg-slate-800 text-xs font-bold text-slate-300 hover:text-white">BPG</button>
+                    <button type="button" data-cat="pra" class="leader-cat-btn px-3 py-1.5 rounded-xl bg-slate-800 text-xs font-bold text-slate-300 hover:text-white">PRA</button>
+                </div>
+            </section>
+
+            <section class="bg-slate-900/90 border border-slate-800 rounded-2xl overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                                                                                                <thead>
+                            <tr class="border-b border-slate-800 bg-slate-950 text-[11px] font-mono uppercase text-slate-400">
+                                <th class="py-3 pl-4 pr-2">Rank</th>
+                                <th class="px-3 py-3">Player</th>
+                                <th class="px-3 py-3">Team / GP</th>
+                                <th id="leaderPrimaryHeader" class="px-3 py-3 text-right">26-27 PPG</th>
+                                <th id="leaderProjHeader" class="px-3 py-3 text-right">75% Floor</th>
+                                <th class="py-3 pl-3 pr-4 text-right">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="leagueLeadersBody" class="divide-y divide-slate-800/70 text-xs"></tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- TAB 5: BANKROLL & LEDGER                                        -->
+        <!-- =============================================================== -->
+        <div id="tab-ledger" class="tab-panel hidden space-y-6">
+            <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2">
+                    <p class="text-[11px] font-mono uppercase text-slate-400">Bankroll Balance</p>
+                    <p id="ledgerBankrollVal" class="font-mono text-2xl font-extrabold text-white">$250.00</p>
+                    <div class="flex items-center gap-1.5">
+                        <input id="startingBankrollInput" type="number" step="10" placeholder="Set $" class="w-24 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 font-mono text-xs text-white">
+                        <button id="setStartingBankrollBtn" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-emerald-300">Set</button>
+                    </div>
+                </div>
+                <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
+                    <p class="text-[11px] font-mono uppercase text-slate-400">Net Profit</p>
+                    <p id="ledgerNetProfitVal" class="font-mono text-2xl font-extrabold text-emerald-400 mt-1">+$0.00</p>
+                </div>
+                <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
+                    <p class="text-[11px] font-mono uppercase text-slate-400">ROI %</p>
+                    <p id="ledgerRoiVal" class="font-mono text-2xl font-extrabold text-cyan-300 mt-1">0.0%</p>
+                </div>
+                <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
+                    <p class="text-[11px] font-mono uppercase text-slate-400">Record (W-L)</p>
+                    <p id="ledgerRecordVal" class="font-mono text-2xl font-extrabold text-white mt-1">0-0</p>
+                </div>
+                <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
+                    <p class="text-[11px] font-mono uppercase text-slate-400">Total Wagered</p>
+                    <p id="ledgerWageredVal" class="font-mono text-2xl font-extrabold text-slate-200 mt-1">$0.00</p>
+                </div>
+            </section>
+
+            <section class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-4">
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+                    <div class="lg:col-span-5 space-y-1.5">
+                        <div class="flex items-center justify-between text-xs">
+                            <span class="font-bold text-slate-300">Nightly Risk Cap: <span id="nightlyRiskPctLabel" class="font-mono text-emerald-400">20%</span></span>
+                            <span class="font-mono text-slate-400">Active at Risk: <strong id="ledgerTonightAtRiskVal" class="text-amber-300">$0.00</strong> • Remaining: <strong id="ledgerRemainingRiskVal" class="text-emerald-400">$50.00</strong></span>
+                        </div>
+                        <input id="nightlyRiskSlider" type="range" min="5" max="50" step="5" value="20" class="w-full">
+                    </div>
+
+                    <div class="lg:col-span-7 flex flex-wrap lg:justify-end items-center gap-2">
+                        <select id="ledgerStatusFilter" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold text-slate-200">
+                            <option value="ALL">All Tickets</option>
+                            <option value="ACTIVE">Active (Live in Book)</option>
+                            <option value="WATCHLIST">Saved (Watchlist)</option>
+                            <option value="SETTLED">Settled</option>
+                            <option value="WON">Won</option>
+                            <option value="LOST">Lost</option>
+                        </select>
+                        <button id="exportLedgerJsonBtn" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200">Export JSON</button>
+                        <label class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 cursor-pointer">
+                            Import JSON
+                            <input id="importLedgerFileInput" type="file" accept=".json" class="hidden">
+                        </label>
+                        <button id="clearFreshLedgerBtn" type="button" class="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-xs font-bold text-rose-300">Reset $0</button>
+                    </div>
+                </div>
+                <p id="ledgerSyncStatus" class="text-xs font-mono text-slate-400"></p>
+
+                <form id="ledgerAddForm" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-3 border-t border-slate-800">
+                    <input id="ledgerBookInput" type="text" value="FanDuel" placeholder="Book" class="sm:col-span-2 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+                    <input id="ledgerLegsInput" type="text" placeholder="Ticket summary" class="sm:col-span-4 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" required>
+                    <input id="ledgerWagerInput" type="number" step="1" min="1" value="10" placeholder="Wager $" class="sm:col-span-1 bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 font-mono text-xs text-white" required>
+                    <div class="sm:col-span-2 flex items-center gap-1 bg-slate-950 border border-slate-700 rounded-xl px-2 py-1.5">
+                        <button id="toggleLedgerOddsSignBtn" type="button" class="px-1.5 py-0.5 rounded bg-slate-800 font-mono text-xs font-bold text-cyan-300">+/-</button>
+                        <input id="ledgerOddsInput" type="text" value="+120" class="w-full bg-transparent font-mono text-xs font-bold text-cyan-300 focus:outline-none">
+                    </div>
+                    <input id="ledgerBoostInput" type="number" step="5" min="0" value="0" placeholder="Boost %" class="sm:col-span-1 bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 font-mono text-xs text-amber-300">
+                    <select id="ledgerStatusInput" class="sm:col-span-1 bg-slate-950 border border-slate-700 rounded-xl px-2 py-2 text-xs text-slate-200">
+                        <option value="ACTIVE">Live</option>
+                        <option value="WATCHLIST">Save</option>
+                    </select>
+                    <button type="submit" class="sm:col-span-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-xs font-extrabold text-slate-950 py-2">Add</button>
+                </form>
+
+                <div id="ledgerTicketsList" class="space-y-3 pt-2"></div>
+            </section>
+        </div>
+    </main>
+
+    <script>
+        // =========================================================================
+        // 1. STORAGE KEYS & LIVE SNAPSHOT STAT MAPPING
+        // =========================================================================
+        const STORAGE = {
+            LEDGER: 'sophia_nba_v3_ledger_v1',
+            BANKROLL: 'sophia_nba_v3_bankroll_v1'
+        };
+
+        const STAT_KEYS = ['pts', 'reb', 'ast', 'tpm', 'stl', 'blk', 'pra', 'pr', 'pa', 'ra'];
+        const STAT_LABELS = {
+            pts: 'PTS', reb: 'REB', ast: 'AST', tpm: '3PM', stl: 'STL', blk: 'BLK',
+            pra: 'PRA', pr: 'PR', pa: 'PA', ra: 'RA'
+        };
+        function parseStatVal(v) {
+            if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+            if (v === null || v === undefined) return 0;
+            const s = String(v).trim();
+            if (!s || s === '-' || s === '--') return 0;
+            if (s.includes('-')) {
+                const left = parseFloat(s.split('-')[0].trim());
+                return Number.isFinite(left) ? left : 0;
+            }
+            const n = parseFloat(s);
+            return Number.isFinite(n) ? n : 0;
+        }
+        const STAT_CV = {
+            pts: 0.31, reb: 0.35, ast: 0.39, tpm: 0.54, stl: 0.62, blk: 0.65,
+            pra: 0.25, pr: 0.27, pa: 0.28, ra: 0.30
+        };
+
+        function normAbbr(ab) {
+            const up = String(ab || '').toUpperCase().trim();
+            if (up === 'SA') return 'SAS';
+            if (up === 'NO') return 'NOP';
+            if (up === 'GS') return 'GSW';
+            if (up === 'NY') return 'NYK';
+            if (up === 'UTAH') return 'UTA';
+            if (up === 'WSH') return 'WAS';
+            return up;
+        }
+
+        const TEAM_PROFILES = {
+            ATL: { record: '15-9', pace: 100.4, offRtg: 116.8, defRtg: 113.9 },
+            BOS: { record: '17-8', pace: 95.4, offRtg: 116.5, defRtg: 107.1 },
+            BKN: { record: '8-16', pace: 97.4, offRtg: 113.2, defRtg: 119.4 },
+            CHA: { record: '6-17', pace: 99.0, offRtg: 111.4, defRtg: 117.8 },
+            CHI: { record: '9-15', pace: 100.7, offRtg: 112.7, defRtg: 119.1 },
+            CLE: { record: '18-7', pace: 97.5, offRtg: 118.2, defRtg: 110.4 },
+            DAL: { record: '13-10', pace: 98.8, offRtg: 117.4, defRtg: 113.1 },
+            DEN: { record: '15-9', pace: 98.2, offRtg: 117.1, defRtg: 113.5 },
+            DET: { record: '16-8', pace: 96.4, offRtg: 114.2, defRtg: 109.0 },
+            GSW: { record: '14-10', pace: 99.4, offRtg: 115.8, defRtg: 112.4 },
+            HOU: { record: '20-5', pace: 96.4, offRtg: 122.8, defRtg: 113.2 },
+            IND: { record: '12-13', pace: 100.2, offRtg: 115.4, defRtg: 116.2 },
+            LAC: { record: '14-11', pace: 96.8, offRtg: 113.5, defRtg: 111.2 },
+            LAL: { record: '18-6', pace: 98.7, offRtg: 118.4, defRtg: 111.8 },
+            MEM: { record: '17-9', pace: 101.8, offRtg: 118.1, defRtg: 111.6 },
+            MIA: { record: '16-8', pace: 101.2, offRtg: 116.6, defRtg: 116.5 },
+            MIL: { record: '5-21', pace: 97.4, offRtg: 110.8, defRtg: 119.7 },
+            MIN: { record: '19-7', pace: 97.6, offRtg: 117.9, defRtg: 109.4 },
+            NOP: { record: '7-19', pace: 100.1, offRtg: 112.3, defRtg: 118.6 },
+            NYK: { record: '13-12', pace: 95.5, offRtg: 114.1, defRtg: 111.0 },
+            OKC: { record: '21-4', pace: 99.1, offRtg: 120.4, defRtg: 106.2 },
+            ORL: { record: '12-11', pace: 95.6, offRtg: 112.9, defRtg: 108.6 },
+            PHI: { record: '18-8', pace: 96.8, offRtg: 116.5, defRtg: 110.2 },
+            PHX: { record: '10-14', pace: 98.0, offRtg: 114.6, defRtg: 116.4 },
+            POR: { record: '9-16', pace: 98.9, offRtg: 111.2, defRtg: 117.0 },
+            SAC: { record: '13-12', pace: 99.5, offRtg: 116.1, defRtg: 115.2 },
+            SAS: { record: '13-11', pace: 98.3, offRtg: 114.4, defRtg: 112.9 },
+            TOR: { record: '10-14', pace: 97.8, offRtg: 113.6, defRtg: 112.8 },
+            UTA: { record: '7-19', pace: 99.2, offRtg: 110.6, defRtg: 118.4 },
+            WAS: { record: '9-16', pace: 99.8, offRtg: 110.4, defRtg: 118.9 }
+        };
+
+        function extractPlayerStats(p) {
+            const st = p.stats || {};
+            const gp = Number(st.gp || 0);
+            const min = Number(st.min || 0);
+            const pts = Number(st.pts || 0);
+            const reb = Number(st.reb || 0);
+            const ast = Number(st.ast || 0);
+            const tpm = Number(parseStatVal(parseStatVal(st.tpm)) || 0);
+            const stl = Number(st.stl || 0);
+            const blk = Number(st.blk || 0);
+            return { gp, min, pts, reb, ast, tpm, stl, blk };
+        }
+
+        function buildGamesFromSnapshot(snap) {
+            const teamNames = {};
+            (snap.teams || []).forEach(t => {
+                teamNames[normAbbr(t.abbr)] = t.name;
+            });
+
+            const rosterByTeam = {};
+            const allLeaguePlayers = [];
+
+            (snap.players || []).forEach(p => {
+                const abbr = normAbbr(p.team_abbr);
+                if (!rosterByTeam[abbr]) rosterByTeam[abbr] = [];
+                const st = extractPlayerStats(p);
+                const status = (p.status || 'ACT').toUpperCase();
+                const entry = {
+                    id: String(p.id || ''),
+                    name: p.name,
+                    teamCode: abbr,
+                    pos: p.position || 'G-F',
+                    gp: st.gp,
+                    min: st.min,
+                    pts: st.pts,
+                    reb: st.reb,
+                    ast: st.ast,
+                    tpm: parseStatVal(parseStatVal(st.tpm)),
+                    stl: st.stl,
+                    blk: st.blk,
+                    status,
+                    note: p.injury_detail || ''
+                };
+                rosterByTeam[abbr].push(entry);
+                allLeaguePlayers.push(entry);
+            });
+
+            Object.keys(rosterByTeam).forEach(abbr => {
+                rosterByTeam[abbr].sort((a, b) => (b.pts + b.reb + b.ast) - (a.pts + a.reb + a.ast));
+            });
+
+            const games = (snap.games || []).map(g => {
+                const comps = g.competitors || [];
+                const awayC = comps.find(c => c.home_away === 'away') || comps[1] || {};
+                const homeC = comps.find(c => c.home_away === 'home') || comps[0] || {};
+                const awayCode = normAbbr(awayC.abbr);
+                const homeCode = normAbbr(homeC.abbr);
+                const awayProf = TEAM_PROFILES[awayCode] || { record: '', pace: 98.0, offRtg: 114.0, defRtg: 114.0 };
+                const homeProf = TEAM_PROFILES[homeCode] || { record: '', pace: 98.0, offRtg: 114.0, defRtg: 114.0 };
+                const pace = +(((awayProf.pace + homeProf.pace) / 2).toFixed(1));
+                const projTotal = +(pace * ((awayProf.offRtg + homeProf.defRtg + homeProf.offRtg + awayProf.defRtg) / 200)).toFixed(1);
+
+                let tipoffStr = g.status || 'Scheduled';
+                if (g.date) {
+                    try {
+                        const d = new Date(g.date);
+                        tipoffStr = d.toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }) + ' ET';
+                    } catch (e) {}
+                }
+
+                return {
+                    id: g.event_id || `${awayCode}_${homeCode}`,
+                    date: snap.slate_date_et,
+                    tipoff: tipoffStr,
+                    venue: `${teamNames[homeCode] || homeCode} Arena`,
+                    pace,
+                    projTotal,
+                    away: {
+                        code: awayCode,
+                        name: teamNames[awayCode] || awayCode,
+                        record: awayProf.record,
+                        pace: awayProf.pace,
+                        offRtg: awayProf.offRtg,
+                        defRtg: awayProf.defRtg,
+                        players: rosterByTeam[awayCode] || []
+                    },
+                    home: {
+                        code: homeCode,
+                        name: teamNames[homeCode] || homeCode,
+                        record: homeProf.record,
+                        pace: homeProf.pace,
+                        offRtg: homeProf.offRtg,
+                        defRtg: homeProf.defRtg,
+                        players: rosterByTeam[homeCode] || []
+                    }
+                };
+            });
+
+            return { games, allLeaguePlayers };
+        }
+
+        // =========================================================================
+        // 2. STATE INITIALIZATION
+        // =========================================================================
+        const state = {
+            activeTab: 'sim',
+            snapshotMeta: null,
+            gamesData: [],
+            allLeaguePlayers: [],
+            selectedGameId: '',
+            hitFloor: 75,
+            subview: 'hit',
+            rosterDepth: 'active',
+            inspected: null,
+            betslip: [],
+            customSgpOdds: {},
+            qpScope: 'all',
+            qpCategory: 'all',
+            qpOddsFilter: 'all',
+            qpSort: 'sophia',
+            leaderCat: 'pts',
+            bankroll: 250,
+            nightlyRiskPct: 20,
+            ledger: [],
+            resetConfirmArmed: false
+        };
+
+        // =========================================================================
+        // 3. PROBABILITY, ODDS & 10,000-ITERATION MONTE CARLO ENGINE
+        // =========================================================================
+        function normalCdf(z) {
+            const t = 1 / (1 + 0.2316419 * Math.abs(z));
+            const d = 0.3989423 * Math.exp(-z * z / 2);
+            let p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
+            if (z > 0) p = 1 - p;
+            return Math.min(0.999, Math.max(0.001, p));
+        }
+
+        function computeSingleStatHitProb(line, mean, cv) {
+            if (line <= 0) return 0.995;
+            const std = Math.max(0.45, mean * cv);
+            const continuityLine = Number.isInteger(line) ? line - 0.5 : line;
+            const z = (continuityLine - mean) / std;
+            return 1 - normalCdf(z);
+        }
+
+        function probToAmerican(prob) {
+            const p = Math.min(0.992, Math.max(0.005, prob));
+            if (p >= 0.5) return Math.round((-100 * p) / (1 - p));
+            return Math.round((100 * (1 - p)) / p);
+        }
+
+        function formatAmerican(odds) {
+            const n = Math.round(Number(odds));
+            if (isNaN(n) || n === 0) return '-110';
+            return n > 0 ? `+${n}` : `${n}`;
+        }
+
+        function parseAmerican(str) {
+            if (typeof str === 'number') return str;
+            const cleaned = String(str || '').trim().replace(/^\+/, '');
+            const n = parseInt(cleaned, 10);
+            if (isNaN(n) || n === 0) return -110;
+            if (n > -100 && n < 100) return n > 0 ? 100 : -110;
+            return n;
+        }
+
+        function americanToDecimal(odds) {
+            const o = parseAmerican(odds);
+            return o > 0 ? 1 + o / 100 : 1 + 100 / Math.abs(o);
+        }
+
+        function decimalToAmerican(dec) {
+            if (dec <= 1.01) return -10000;
+            if (dec >= 2.0) return Math.round((dec - 1) * 100);
+            return Math.round(-100 / (dec - 1));
+        }
+
+        function americanToImplied(odds) {
+            const o = parseAmerican(odds);
+            return o > 0 ? 100 / (o + 100) : Math.abs(o) / (Math.abs(o) + 100);
+        }
+
+        function applyBoostToDecimal(dec, boostPct) {
+            const mult = 1 + Math.max(0, Number(boostPct) || 0) / 100;
+            return 1 + (dec - 1) * mult;
+        }
+
+        function computeTeamAdjustedPlayers(team, oppTeam, game) {
+            const paceRatio = Math.min(1.06, Math.max(0.94, (game.pace || 98.0) / 98.0));
+            const defRatio = Math.min(1.06, Math.max(0.94, (oppTeam.defRtg || 112.0) / 112.0));
+
+            let poolPts = 0, poolReb = 0, poolAst = 0, poolTpm = 0, poolMin = 0;
+            team.players.forEach(p => {
+                if (p.status === 'OUT') {
+                    poolPts += p.pts * 0.45;
+                    poolReb += p.reb * 0.44;
+                    poolAst += p.ast * 0.46;
+                    poolTpm += parseStatVal(parseStatVal(p.tpm)) * 0.44;
+                    poolMin += p.min * 0.42;
+                }
+            });
+
+            const active = team.players.filter(p => p.status !== 'OUT');
+            const totalUsage = active.reduce((s, p) => s + p.pts + p.ast * 1.4, 0) || 1;
+            const totalReb = active.reduce((s, p) => s + p.reb, 0) || 1;
+            const totalAst = active.reduce((s, p) => s + p.ast, 0) || 1;
+
+            return team.players.map(p => {
+                const base = {
+                    pts: p.pts, reb: p.reb, ast: p.ast, tpm: parseStatVal(parseStatVal(p.tpm)), stl: p.stl, blk: p.blk,
+                    pra: +(p.pts + p.reb + p.ast).toFixed(1),
+                    pr: +(p.pts + p.reb).toFixed(1),
+                    pa: +(p.pts + p.ast).toFixed(1),
+                    ra: +(p.reb + p.ast).toFixed(1)
+                };
+
+                if (p.status === 'OUT') {
+                    return { ...p, base, adj: { pts: 0, reb: 0, ast: 0, tpm: 0, stl: 0, blk: 0, pra: 0, pr: 0, pa: 0, ra: 0 }, adjMin: 0, roleBumpPts: 0 };
+                }
+
+                const gtdMult = p.status === 'GTD' ? 0.93 : 1.0;
+                const usageShare = (p.pts + p.ast * 1.4) / totalUsage;
+                const rebShare = p.reb / totalReb;
+                const astShare = p.ast / totalAst;
+
+                const bumpPts = p.status === 'GTD' ? 0 : Math.min(4.8, poolPts * usageShare);
+                const bumpReb = p.status === 'GTD' ? 0 : Math.min(2.4, poolReb * rebShare);
+                const bumpAst = p.status === 'GTD' ? 0 : Math.min(2.2, poolAst * astShare);
+                const bumpTpm = p.status === 'GTD' ? 0 : Math.min(0.9, poolTpm * usageShare);
+                const bumpMin = p.status === 'GTD' ? 0 : Math.min(3.5, poolMin * usageShare);
+
+                const pts = +((p.pts * gtdMult + bumpPts) * paceRatio * defRatio).toFixed(1);
+                const reb = +((p.reb * gtdMult + bumpReb) * (1 + (paceRatio - 1) * 0.5)).toFixed(1);
+                const ast = +((p.ast * gtdMult + bumpAst) * paceRatio).toFixed(1);
+                const tpm = +((parseStatVal(parseStatVal(p.tpm)) * gtdMult + bumpTpm) * paceRatio * defRatio).toFixed(1);
+                const stl = +(p.stl * gtdMult * paceRatio).toFixed(1);
+                const blk = +(p.blk * gtdMult * paceRatio).toFixed(1);
+
+                const adj = {
+                    pts, reb, ast, tpm, stl, blk,
+                    pra: +(pts + reb + ast).toFixed(1),
+                    pr: +(pts + reb).toFixed(1),
+                    pa: +(pts + ast).toFixed(1),
+                    ra: +(reb + ast).toFixed(1)
+                };
+
+                return {
+                    ...p,
+                    base,
+                    adj,
+                    adjMin: Math.min(39.5, +(p.min * gtdMult + bumpMin).toFixed(1)),
+                    roleBumpPts: +bumpPts.toFixed(1)
+                };
+            });
+        }
+
+        function getCalibratedFloor(mean, statKey, floorPct) {
+            if (mean <= 0.15) return 0;
+            const targetProb = floorPct / 100;
+            const maxTry = Math.max(1, Math.ceil(mean * 2.2));
+            let bestLine = 1;
+            for (let line = 1; line <= maxTry; line++) {
+                const p = computeSingleStatHitProb(line, mean, STAT_CV[statKey]);
+                if (p >= targetProb) bestLine = line;
+                else break;
+            }
+            if (computeSingleStatHitProb(1, mean, STAT_CV[statKey]) < targetProb) return null;
+            return bestLine;
+        }
+
+        function evaluatePropLeg(leg) {
+            const game = state.gamesData.find(g => g.id === leg.gameId);
+            if (!game) return null;
+            const isAway = game.away.code === leg.teamCode;
+            const adjPlayers = computeTeamAdjustedPlayers(isAway ? game.away : game.home, isAway ? game.home : game.away, game);
+            const player = adjPlayers.find(p => p.name === leg.playerName);
+            if (!player) return null;
+
+            if (player.status === 'OUT') {
+                return { ...leg, player, simProb: 0.01, seasonProb: 0.01, fairOdds: 9900, evPct: -99, sophiaScore: 2.0, taxLabel: 'PLAYER OUT', fairProj: 0, seasonAvg: player.base[leg.statKey] };
+            }
+
+            const fairProj = player.adj[leg.statKey];
+            const seasonAvg = player.base[leg.statKey];
+            const cv = STAT_CV[leg.statKey];
+
+            const simProb = computeSingleStatHitProb(leg.line, fairProj, cv);
+            const seasonProb = computeSingleStatHitProb(leg.line, seasonAvg, cv * 1.03);
+            const bookOddsNum = parseAmerican(leg.bookOdds || probToAmerican(simProb));
+            const bookImplied = americanToImplied(bookOddsNum);
+
+            const fairOdds = probToAmerican(simProb);
+            const bookDec = americanToDecimal(bookOddsNum);
+            const evPct = +((simProb * bookDec - 1) * 100).toFixed(1);
+
+            let taxLabel = 'Fair Price';
+            const edgePts = (simProb - bookImplied) * 100;
+            if (edgePts >= 4.5) taxLabel = '+EV Value';
+            else if (edgePts >= 1.2) taxLabel = 'Slight Edge';
+            else if (edgePts <= -6.0) taxLabel = 'Heavy Tax';
+            else if (edgePts <= -2.5) taxLabel = 'Juiced';
+
+            const stability = 1 - Math.min(0.5, cv);
+            const rawSophia = 2.0 + (simProb * 4.4) + Math.max(-1.2, Math.min(1.8, evPct * 0.08)) + (player.roleBumpPts > 0.8 ? 0.45 : 0) + stability * 1.1;
+            const sophiaScore = +Math.min(9.6, Math.max(2.0, rawSophia)).toFixed(1);
+
+            return {
+                ...leg, player, simProb, seasonProb, fairOdds, bookOddsNum, bookDec,
+                evPct, edgePts, taxLabel, sophiaScore, fairProj, seasonAvg
+            };
+        }
+
+        function mulberry32(seed) {
+            let a = seed >>> 0;
+            return function () {
+                a |= 0;
+                a = a + 0x6D2B79F5 | 0;
+                let t = Math.imul(a ^ a >>> 15, 1 | a);
+                t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+                return ((t ^ t >>> 14) >>> 0) / 4294967296;
+            };
+        }
+
+        function randNormal(rng) {
+            let u = 0, v = 0;
+            while (u === 0) u = rng();
+            while (v === 0) v = rng();
+            return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+        }
+
+        function runJoint10kSimulation(evalLegs) {
+            if (!evalLegs.length) return 0;
+            const N = 10000;
+            let seed = 1337;
+            evalLegs.forEach(l => {
+                for (let i = 0; i < l.playerName.length; i++) seed = (seed * 31 + l.playerName.charCodeAt(i)) >>> 0;
+                seed = (seed + Math.round(l.line * 10)) >>> 0;
+            });
+            const rng = mulberry32(seed);
+
+            const byGame = {};
+            evalLegs.forEach(l => {
+                if (!byGame[l.gameId]) byGame[l.gameId] = [];
+                byGame[l.gameId].push(l);
+            });
+            const gameKeys = Object.keys(byGame);
+
+            let hits = 0;
+            for (let i = 0; i < N; i++) {
+                let allHit = true;
+                for (let g = 0; g < gameKeys.length; g++) {
+                    const gLegs = byGame[gameKeys[g]];
+                    const gameShock = randNormal(rng) * 0.08;
+                    for (let j = 0; j < gLegs.length; j++) {
+                        const l = gLegs[j];
+                        const cv = STAT_CV[l.statKey];
+                        const std = Math.max(0.45, l.fairProj * cv);
+                        const draw = l.fairProj + (gameShock + randNormal(rng) * 0.95) * std;
+                        const threshold = Number.isInteger(l.line) ? l.line - 0.5 : l.line;
+                        if (draw < threshold) {
+                            allHit = false;
+                            break;
+                        }
+                    }
+                    if (!allHit) break;
+                }
+                if (allHit) hits++;
+            }
+            return Math.max(0.0005, hits / N);
+        }
+
+        function evaluateWholeTicketAndFlags(legs, boostPct = 0) {
+            const evalLegs = legs.map(l => evaluatePropLeg(l)).filter(Boolean);
+            if (!evalLegs.length) return null;
+
+            const jointProb = runJoint10kSimulation(evalLegs);
+            const fairTicketOdds = probToAmerican(jointProb);
+
+            const byGame = {};
+            evalLegs.forEach(l => {
+                if (!byGame[l.gameId]) byGame[l.gameId] = [];
+                byGame[l.gameId].push(l);
+            });
+            const gameIds = Object.keys(byGame);
+            const hasSgp = gameIds.some(gid => byGame[gid].length >= 2);
+            const isSgpPlus = hasSgp && gameIds.length >= 2;
+
+            let baseDec = 1.0;
+            const groups = [];
+            gameIds.forEach(gid => {
+                const gLegs = byGame[gid];
+                const game = state.gamesData.find(g => g.id === gid);
+                const label = game ? `${game.away.code} @ ${game.home.code}` : gid;
+                if (gLegs.length === 1) {
+                    const d = americanToDecimal(gLegs[0].bookOddsNum);
+                    baseDec *= d;
+                    groups.push({ gid, label, isSgp: false, legs: gLegs, groupOdds: gLegs[0].bookOddsNum });
+                } else {
+                    const rawProd = gLegs.reduce((acc, l) => acc * americanToDecimal(l.bookOddsNum), 1);
+                    const corrDec = Math.max(1.12, 1 + (rawProd - 1) * Math.pow(0.94, gLegs.length - 1));
+                    const autoOdds = decimalToAmerican(corrDec);
+                    const customVal = state.customSgpOdds[gid];
+                    const activeOdds = (customVal !== undefined && String(customVal).trim() !== '') ? parseAmerican(customVal) : autoOdds;
+                    baseDec *= americanToDecimal(activeOdds);
+                    groups.push({ gid, label, isSgp: true, legs: gLegs, groupOdds: activeOdds, autoOdds });
+                }
+            });
+
+            const boostedDec = applyBoostToDecimal(baseDec, boostPct);
+            const totalBookOdds = decimalToAmerican(boostedDec);
+            const baseBookOdds = decimalToAmerican(baseDec);
+            const ticketEv = +((jointProb * boostedDec - 1) * 100).toFixed(1);
+
+            const flags = [];
+            const teamScoringLegs = {};
+            evalLegs.forEach(l => {
+                if (l.player.status === 'OUT') {
+                    flags.push({ type: 'DROP', text: `DROP: ${l.playerName} is OUT — void/kill risk.` });
+                } else if (l.player.status === 'GTD') {
+                    flags.push({ type: 'TRAP', text: `TRAP WATCH: ${l.playerName} is GTD (${l.player.note || 'Questionable'}).` });
+                }
+                if (l.edgePts <= -6.0) {
+                    flags.push({ type: 'TRAP', text: `TRAP PRICE: ${l.playerName} ${l.line}+ ${STAT_LABELS[l.statKey]} (${formatAmerican(l.bookOddsNum)}) vs fair ${formatAmerican(l.fairOdds)}.` });
+                }
+                if (l.simProb < 0.45 && evalLegs.length >= 3) {
+                    flags.push({ type: 'DROP', text: `DROP CANDIDATE: ${l.playerName} ${l.line}+ ${STAT_LABELS[l.statKey]} hits only ${(l.simProb * 100).toFixed(0)}% in 10K sims.` });
+                }
+                if (['pts', 'pra', 'pa'].includes(l.statKey)) {
+                    teamScoringLegs[l.teamCode] = (teamScoringLegs[l.teamCode] || 0) + 1;
+                }
+            });
+            Object.entries(teamScoringLegs).forEach(([team, count]) => {
+                if (count >= 3) {
+                    flags.push({ type: 'TRAP', text: `TRAP OVERLAP: ${count} scoring props stacked on ${team} (usage cannibalization risk).` });
+                }
+            });
+
+            let verdict = 'GO';
+            let verdictReason = 'Clean 10,000-iteration edge with positive expected value and aligned usage.';
+            if (evalLegs.some(l => l.player.status === 'OUT') || ticketEv <= -12) {
+                verdict = 'PASS';
+                verdictReason = 'Negative EV or inactive player detected — trim flagged legs before locking.';
+            } else if (ticketEv < 1.5 || flags.length > 0) {
+                verdict = 'CAUTION';
+                verdictReason = flags.length ? 'Playable structure, but review the Drop/Trap warnings below.' : 'Enter your FanDuel book odds or apply a Profit Boost to lock in +EV.';
+            }
+
+            return {
+                evalLegs, groups, hasSgp, isSgpPlus, jointProb, fairTicketOdds,
+                totalBookOdds, baseBookOdds, boostedDec, ticketEv, flags, verdict, verdictReason
+            };
+        }
+
+        // =========================================================================
+        // 4. RENDERING: GAMES OF THE DAY, BOX SCORES & LEG INSPECTOR
+        // =========================================================================
+        function renderGamesOfTheDay() {
+            const games = state.gamesData;
+            if (!games.some(g => g.id === state.selectedGameId) && games.length) {
+                state.selectedGameId = games[0].id;
+            }
+
+            const html = games.map(g => {
+                const active = g.id === state.selectedGameId;
+                const injCount = [...g.away.players, ...g.home.players].filter(p => p.status !== 'ACT').length;
+                return `
+                    <button type="button" onclick="selectActiveGame('${g.id}', true)" class="text-left rounded-xl p-3 border transition ${
+                        active
+                            ? 'bg-emerald-500/10 border-emerald-400 shadow-lg shadow-emerald-500/10'
+                            : 'bg-slate-950/90 border-slate-800 hover:border-slate-700'
+                    }">
+                        <div class="flex items-center justify-between text-[10px] font-mono">
+                            <span class="${active ? 'text-emerald-300 font-bold' : 'text-slate-400'}">${g.tipoff}</span>
+                            <span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">O/U ${g.projTotal}</span>
+                        </div>
+                        <div class="mt-1.5 flex items-center justify-between">
+                            <span class="text-sm font-extrabold text-white">${g.away.code} <span class="text-slate-500">@</span> ${g.home.code}</span>
+                            <span class="font-mono text-[10px] ${injCount ? 'text-amber-300' : 'text-emerald-400'}">${injCount ? `${injCount} GTD/OUT` : 'Clean Report'}</span>
+                        </div>
+                        <div class="mt-1 flex items-center justify-between text-[11px] text-slate-400">
+                            <span class="truncate">${g.away.record || '2026-27'} vs ${g.home.record || '2026-27'}</span>
+                            <span class="font-mono">Pace ${g.pace}</span>
+                        </div>
+                    </button>
+                `;
+            }).join('');
+
+            const _gotdSimGridEl = document.getElementById('gotdSimGrid'); if (_gotdSimGridEl) _gotdSimGridEl.innerHTML = html;
+            document.getElementById('gotdQpGrid').innerHTML = html;
+        }
+
+        function populateMatchupSelect() {
+            const sel = document.getElementById('matchupFilter');
+            sel.innerHTML = state.gamesData.map(g =>
+                `<option value="${g.id}" ${g.id === state.selectedGameId ? 'selected' : ''}>${g.away.name} @ ${g.home.name} — ${g.tipoff}</option>`
+            ).join('');
+        }
+
+        function selectActiveGame(gameId, scrollToTop = false) {
+            state.selectedGameId = gameId;
+            switchMainTab('sim');
+            populateMatchupSelect();
+            renderGamesOfTheDay();
+            renderActiveMatchupBoxScore();
+            if (scrollToTop) window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function renderTeamBoxTable(game, side) {
+            const team = side === 'away' ? game.away : game.home;
+            const opp = side === 'away' ? game.home : game.away;
+            const players = computeTeamAdjustedPlayers(team, opp, game);
+            const displayPlayers = state.rosterDepth === 'active'
+                ? players.filter(p => p.status !== 'OUT').slice(0, 8)
+                : players;
+
+            const outList = players.filter(p => p.status === 'OUT').map(p => p.name.split(' ').pop());
+            const gtdList = players.filter(p => p.status === 'GTD').map(p => p.name.split(' ').pop());
+            const injText = [
+                gtdList.length ? `${gtdList.length} GTD (${gtdList.join(', ')})` : '',
+                outList.length ? `${outList.length} OUT (${outList.join(', ')})` : ''
+            ].filter(Boolean).join(' • ') || 'Clean Injury Report • Automatic ESPN Sync';
+
+            const rowsHtml = displayPlayers.map(p => {
+                const isOut = p.status === 'OUT';
+                const statusClass = isOut
+                    ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                    : p.status === 'GTD'
+                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                        : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+
+                const escapedName = p.name.replace(/'/g, "\\'");
+
+                const statCells = STAT_KEYS.map(sk => {
+                    if (isOut) return `<td class="px-2 py-2.5 text-right font-mono text-slate-600">—</td>`;
+                    const mean = p.adj[sk];
+                    const floor = getCalibratedFloor(mean, sk, state.hitFloor);
+                    const hitProb = floor !== null ? computeSingleStatHitProb(floor, mean, STAT_CV[sk]) : computeSingleStatHitProb(1, mean, STAT_CV[sk]);
+                    const displayLine = floor !== null ? `${floor}+` : '1+';
+                    const subVal = state.subview === 'hit' ? `${Math.round(hitProb * 100)}%` : `${mean.toFixed(1)}`;
+                    const meets = floor !== null;
+
+                    return `
+                        <td onclick="inspectCell('${game.id}', '${team.code}', '${opp.code}', '${escapedName}', '${sk}', ${floor || 1})"
+                            class="px-2 py-2 text-right font-mono cursor-pointer transition hover:bg-cyan-500/15 ${meets ? 'bg-emerald-500/10 text-emerald-200' : 'text-slate-300'}">
+                            <div class="text-xs font-extrabold">${displayLine}</div>
+                            <div class="text-[10px] ${meets ? 'text-emerald-400 font-bold' : 'text-slate-500'}">${subVal}</div>
+                        </td>
+                    `;
+                }).join('');
+
+                return `
+                    <tr class="border-b border-slate-800/60 ${isOut ? 'opacity-50 bg-slate-950/40' : 'hover:bg-slate-800/35'} transition">
+                        <td class="py-2.5 pl-4 pr-2">
+                            <div class="flex items-center gap-1.5">
+                                <span class="font-bold text-white ${isOut ? 'line-through text-slate-400' : ''}">${p.name}</span>
+                                <span class="font-mono text-[10px] text-slate-500">${p.pos}</span>
+                            </div>
+                            ${p.roleBumpPts >= 0.6 && !isOut ? `` : ''}
+                            ${p.note && p.status !== 'ACT' ? `<div class="text-[10px] ${isOut ? 'text-rose-400' : 'text-amber-300'}">${p.note}</div>` : ''}
+                        </td>
+                        <td class="px-2 py-2.5 text-center">
+                            <span class="inline-block px-2 py-0.5 rounded border font-mono text-[10px] font-bold ${statusClass}">${p.status}</span>
+                        </td>
+                        <td class="px-2 py-2.5 text-right font-mono text-[11px] text-slate-400">${isOut ? '0.0' : p.adjMin.toFixed(1)}</td>
+                        ${statCells}
+                    </tr>
+                `;
+            }).join('');
+
+            return `
+                <div class="bg-slate-900/90 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+                    <div class="px-4 py-3.5 bg-slate-900 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2.5">
+                            <span class="px-2.5 py-1 rounded-lg ${side === 'away' ? 'bg-cyan-500/15 text-cyan-300' : 'bg-emerald-500/15 text-emerald-300'} font-mono text-xs font-extrabold">${team.code}</span>
+                            <div>
+                                <h3 class="text-sm font-extrabold text-white">${team.name} <span class="text-xs font-mono text-slate-400">${team.record ? `(${team.record})` : ''}</span></h3>
+                                <p class="text-[11px] ${outList.length || gtdList.length ? 'text-amber-300' : 'text-emerald-400'}">${injText}</p>
+                            </div>
+                        </div>
+                        <div class="font-mono text-xs text-slate-400">
+                            OffRtg <strong class="text-white">${team.offRtg}</strong> • DefRtg <strong class="text-white">${team.defRtg}</strong>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-950 border-b border-slate-800 text-[10px] font-mono uppercase text-slate-400">
+                                    <th class="py-2.5 pl-4 pr-2">Player</th>
+                                    <th class="px-2 py-2.5 text-center">Status</th>
+                                    <th class="px-2 py-2.5 text-right">MIN</th>
+                                    ${STAT_KEYS.map(sk => `<th class="px-2 py-2.5 text-right">${STAT_LABELS[sk]}</th>`).join('')}
+                                </tr>
+                            </thead>
+                            <tbody>${rowsHtml}</tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderActiveMatchupBoxScore() {
+            const game = state.gamesData.find(g => g.id === state.selectedGameId) || state.gamesData[0];
+            if (!game) return;
+
+            document.getElementById('bannerTitle').textContent = `${game.away.name} @ ${game.home.name}`;
+            document.getElementById('bannerTotalBadge').textContent = `PROJ TOTAL: ${game.projTotal} • PACE ${game.pace}`;
+            document.getElementById('bannerSubtitle').textContent = `${game.tipoff} • Active lineups and injury statuses sync automatically from ESPN snapshots`;
+            document.getElementById('bannerFloorBadge').textContent = `ACTIVE FLOOR: ${state.hitFloor}%`;
+
+            document.getElementById('boxScoresContainer').innerHTML =
+                renderTeamBoxTable(game, 'away') + renderTeamBoxTable(game, 'home');
+
+            if (state.inspected) updateInspectorUi();
+        }
+
+        function inspectCell(gameId, teamCode, oppCode, playerName, statKey, line) {
+            const initial = evaluatePropLeg({ gameId, teamCode, oppCode, playerName, statKey, line });
+            const defaultOdds = initial ? formatAmerican(initial.fairOdds) : '-115';
+            state.inspected = { gameId, teamCode, oppCode, playerName, statKey, line, bookOdds: defaultOdds };
+            document.getElementById('customLineInput').value = line;
+            document.getElementById('bookOddsInput').value = defaultOdds;
+            updateInspectorUi();
+            document.getElementById('legInspector').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+
+        function updateInspectorUi() {
+            if (!state.inspected) return;
+            state.inspected.line = Math.max(1, parseInt(document.getElementById('customLineInput').value, 10) || state.inspected.line);
+            state.inspected.bookOdds = document.getElementById('bookOddsInput').value.trim() || '-115';
+
+            const ev = evaluatePropLeg(state.inspected);
+            if (!ev) return;
+
+            document.getElementById('inspectorControls').classList.remove('hidden');
+            document.getElementById('inspectorMetrics').classList.remove('hidden');
+
+            document.getElementById('inspectorTitle').textContent = `${ev.playerName} (${ev.teamCode} vs ${ev.oppCode}) — ${ev.line}+ ${STAT_LABELS[ev.statKey]}`;
+            document.getElementById('inspectorDesc').textContent = 'Enter FanDuel line/odds below';
+
+            document.getElementById('inspSophiaVal').textContent = `${ev.sophiaScore} / 10`;
+            document.getElementById('inspExactSimVal').textContent = `${(ev.simProb * 100).toFixed(1)}%`;
+            document.getElementById('inspFairOddsVal').textContent = formatAmerican(ev.fairOdds);
+            document.getElementById('inspTaxStatusVal').textContent = ev.taxLabel;
+            document.getElementById('inspTaxStatusVal').className = `font-mono text-sm font-bold mt-1 ${ev.edgePts >= 1.2 ? 'text-emerald-400' : ev.edgePts <= -2.5 ? 'text-rose-400' : 'text-slate-200'}`;
+            document.getElementById('inspEvVal').textContent = `${ev.evPct >= 0 ? '+' : ''}${ev.evPct.toFixed(1)}%`;
+            document.getElementById('inspEvVal').className = `font-mono text-base font-bold mt-1 ${ev.evPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+            document.getElementById('inspMeanVal').textContent = `${ev.fairProj.toFixed(1)} vs ${ev.seasonAvg.toFixed(1)}`;
+        }
+
+        // =========================================================================
+        // 5. BETSLIP & WHOLE-TICKET RENDERING
+        // =========================================================================
+        function addLegToSlip(leg) {
+            const idx = state.betslip.findIndex(l => l.gameId === leg.gameId && l.playerName === leg.playerName && l.statKey === leg.statKey);
+            if (idx >= 0) state.betslip[idx] = { ...leg };
+            else state.betslip.push({ ...leg });
+            renderBetslip();
+        }
+
+        function removeSlipLeg(idx) {
+            state.betslip.splice(idx, 1);
+            renderBetslip();
+        }
+
+        function updateSlipLegOdds(idx, val) {
+            if (state.betslip[idx]) {
+                state.betslip[idx].bookOdds = val;
+                renderBetslip();
+            }
+        }
+
+        function updateCustomSgpGroupOdds(gid, val) {
+            state.customSgpOdds[gid] = val;
+            renderBetslip();
+        }
+
+        function renderBetslip() {
+            const count = state.betslip.length;
+            document.getElementById('slipLegCountBadge').textContent = `${count} Leg${count === 1 ? '' : 's'}`;
+
+            const verdictBadge = document.getElementById('ticketVerdictBadge');
+            const verdictReason = document.getElementById('ticketVerdictReason');
+            const dropTrapPanel = document.getElementById('dropTrapPanel');
+            const legsList = document.getElementById('slipLegsList');
+
+            if (count === 0) {
+                document.getElementById('slipTypeBadge').textContent = 'Empty';
+                verdictBadge.classList.add('hidden');
+                verdictReason.classList.add('hidden');
+                dropTrapPanel.classList.add('hidden');
+                legsList.innerHTML = `<div class="rounded-xl border border-dashed border-slate-800 py-5 text-center text-xs text-slate-500">No legs stacked yet. Click any box score stat cell above or send a ticket from Quick Play.</div>`;
+                document.getElementById('slipTotalOdds').textContent = '—';
+                document.getElementById('slipBaseOddsNote').textContent = '';
+                document.getElementById('slipSimHitRate').textContent = '—';
+                document.getElementById('slipFairTicketOdds').textContent = '—';
+                document.getElementById('slipTicketEv').textContent = '—';
+                document.getElementById('slipToWinVal').textContent = '$0.00';
+                document.getElementById('slipExpProfitVal').textContent = '$0.00';
+                return;
+            }
+
+            const boostPct = parseFloat(document.getElementById('profitBoostSelect').value) || 0;
+            const wager = Math.max(1, parseFloat(document.getElementById('wagerInput').value) || 10);
+            const ticket = evaluateWholeTicketAndFlags(state.betslip, boostPct);
+            if (!ticket) return;
+
+            document.getElementById('slipTypeBadge').textContent = ticket.isSgpPlus
+                ? 'SGP+ Multi-Game'
+                : ticket.hasSgp
+                    ? 'Same Game Parlay (SGP)'
+                    : count > 1
+                        ? `${count}-Leg Parlay`
+                        : 'Single Prop';
+
+            verdictBadge.classList.remove('hidden');
+            verdictBadge.textContent = ticket.verdict;
+            verdictBadge.className = `px-2.5 py-0.5 rounded-full font-mono text-[11px] font-extrabold ${
+                ticket.verdict === 'GO'
+                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                    : ticket.verdict === 'PASS'
+                        ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                        : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+            }`;
+
+            verdictReason.classList.remove('hidden');
+            verdictReason.textContent = ticket.verdictReason;
+
+            if (ticket.flags.length) {
+                dropTrapPanel.classList.remove('hidden');
+                dropTrapPanel.innerHTML = ticket.flags.map(f => `
+                    <div class="rounded-xl px-3 py-2 text-xs font-mono border ${
+                        f.type === 'DROP'
+                            ? 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                            : 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+                    }">${f.text}</div>
+                `).join('');
+            } else {
+                dropTrapPanel.classList.add('hidden');
+            }
+
+            legsList.innerHTML = ticket.groups.map(g => {
+                const renderRow = l => {
+                    const idx = state.betslip.findIndex(x => x.gameId === l.gameId && x.playerName === l.playerName && x.statKey === l.statKey);
+                    return `
+                        <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs">
+                            <div class="flex items-center gap-2">
+                                <span class="px-1.5 py-0.5 rounded bg-slate-800 font-mono text-[10px] font-bold text-slate-300">${l.teamCode}</span>
+                                <span class="font-bold text-white">${l.playerName}</span>
+                                <span class="font-mono font-bold text-emerald-400">${l.line}+ ${STAT_LABELS[l.statKey]}</span>
+                                <span class="font-mono text-[10px] text-slate-400">(${(l.simProb * 100).toFixed(0)}% Sim • Fair ${formatAmerican(l.fairOdds)})</span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <input type="text" value="${formatAmerican(l.bookOddsNum)}" onchange="updateSlipLegOdds(${idx}, this.value)"
+                                       class="w-16 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-right font-mono text-xs font-bold text-cyan-300">
+                                <button type="button" onclick="removeSlipLeg(${idx})" class="text-slate-400 hover:text-rose-400 font-bold px-1">✕</button>
+                            </div>
+                        </div>
+                    `;
+                };
+
+                if (!g.isSgp) return renderRow(g.legs[0]);
+                return `
+                    <div class="rounded-xl border border-cyan-500/30 bg-slate-950/70 p-2.5 space-y-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
+                            <span class="text-cyan-300 font-bold">SGP GROUP • ${g.label} (${g.legs.length} Legs)</span>
+                            <div class="flex items-center gap-1.5">
+                                <span class="text-slate-400">Book SGP Odds:</span>
+                                <input type="text" value="${formatAmerican(g.groupOdds)}" onchange="updateCustomSgpGroupOdds('${g.gid}', this.value)"
+                                       class="w-16 bg-slate-900 border border-slate-700 rounded-lg px-2 py-0.5 text-right font-bold text-cyan-300">
+                            </div>
+                        </div>
+                        ${g.legs.map(renderRow).join('')}
+                    </div>
+                `;
+            }).join('');
+
+            document.getElementById('slipTotalOdds').textContent = formatAmerican(ticket.totalBookOdds);
+            document.getElementById('slipBaseOddsNote').textContent = boostPct > 0 ? `Base ${formatAmerican(ticket.baseBookOdds)}` : '';
+            document.getElementById('slipSimHitRate').textContent = `${(ticket.jointProb * 100).toFixed(1)}%`;
+            document.getElementById('slipFairTicketOdds').textContent = formatAmerican(ticket.fairTicketOdds);
+            document.getElementById('slipTicketEv').textContent = `${ticket.ticketEv >= 0 ? '+' : ''}${ticket.ticketEv.toFixed(1)}%`;
+            document.getElementById('slipTicketEv').className = `font-mono text-base font-extrabold mt-0.5 ${ticket.ticketEv >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+
+            const toWin = wager * (ticket.boostedDec - 1);
+            const expProfit = wager * (ticket.jointProb * ticket.boostedDec - 1);
+            document.getElementById('slipToWinVal').textContent = `$${toWin.toFixed(2)}`;
+            document.getElementById('slipExpProfitVal').textContent = `${expProfit >= 0 ? '+' : '-'}$${Math.abs(expProfit).toFixed(2)}`;
+        }
+
+        // =========================================================================
+        // 6. QUICK PLAY, LOOKUP & 2026-27 LEAGUE LEADERS
+        // =========================================================================
+        function getGameEnvironmentWeight(game) {
+            if (!game) return 1.0;
+            const tot = Number(game.projTotal || game.total || 222.0);
+            const hasSpread = game.spread !== undefined && game.spread !== null && Number.isFinite(Number(game.spread));
+            const absSpread = hasSpread ? Math.abs(Number(game.spread)) : 5.5;
+            const awayPlayers = (game.away && Array.isArray(game.away.players)) ? game.away.players : [];
+            const homePlayers = (game.home && Array.isArray(game.home.players)) ? game.home.players : [];
+            const vacatedPts = awayPlayers.concat(homePlayers)
+                .filter(pl => pl.status === 'OUT')
+                .reduce((acc, pl) => {
+                    const bPts = pl.base ? Number(pl.base.pts || 0) : Number((pl.stats && pl.stats.pts) || 0);
+                    return acc + (bPts >= 8 ? bPts : 0);
+                }, 0);
+
+            const paceBonus = (tot - 220) * 0.012;
+            const blowoutPenalty = absSpread >= 10 ? -0.06 : (absSpread <= 4.5 ? 0.025 : 0);
+            const usageBonus = Math.min(0.06, vacatedPts * 0.002);
+            return Math.max(0.85, Math.min(1.18, 1.0 + paceBonus + blowoutPenalty + usageBonus));
+        }
+
+        function findLineNearTargetProb(mean, sk, targetProb, minProb, maxProb) {
+            const mVal = parseStatVal(mean);
+            if (!mVal || mVal <= 0) return null;
+            const maxScan = Math.max(4, Math.ceil(mVal * 2.2));
+            let best = null;
+            for (let line = 1; line <= maxScan; line++) {
+                const prob = computeSingleStatHitProb(line, mVal, STAT_CV[sk]);
+                if (prob >= minProb && prob <= maxProb) {
+                    const diff = Math.abs(prob - targetProb);
+                    if (!best || diff < best.diff) {
+                        best = { line, prob, diff };
+                    }
+                }
+                if (prob < minProb) break;
+            }
+            return best ? { line: best.line, prob: best.prob } : null;
+        }
+
+        function getCandidatesForBand(targetProb, minProb, maxProb) {
+            const list = [];
+            state.gamesData.forEach(game => {
+                const envWeight = getGameEnvironmentWeight(game);
+                [
+                    { team: game.away, opp: game.home },
+                    { team: game.home, opp: game.away }
+                ].forEach(({ team, opp }) => {
+                    const adjPlayers = computeTeamAdjustedPlayers(team, opp, game);
+                    adjPlayers.forEach(p => {
+                        if (p.status === 'OUT') return;
+                        ['pts', 'reb', 'ast', 'tpm', 'pra'].forEach(sk => {
+                            const hit = findLineNearTargetProb(p.adj[sk], sk, targetProb, minProb, maxProb);
+                            if (!hit) return;
+                            const fairAm = probToAmerican(hit.prob);
+                            const edgeBoost = (p.roleBumpPts || 0) >= 0.6 ? 14 : 6;
+                            const bookAm = fairAm < 0 ? Math.min(-105, fairAm + edgeBoost) : fairAm + edgeBoost;
+                            const ev = evaluatePropLeg({
+                                gameId: game.id,
+                                teamCode: team.code,
+                                oppCode: opp.code,
+                                playerName: p.name,
+                                statKey: sk,
+                                line: hit.line,
+                                bookOdds: formatAmerican(bookAm)
+                            });
+                            if (ev) {
+                                ev.envWeight = envWeight;
+                                ev.rankScore = ev.sophiaScore * envWeight;
+                                list.push(ev);
+                            }
+                        });
+                    });
+                });
+            });
+            return list.sort((a, b) => (b.rankScore || b.sophiaScore) - (a.rankScore || a.sophiaScore));
+        }
+
+        function toSlipLeg(c) {
+            return {
+                gameId: c.gameId,
+                teamCode: c.teamCode,
+                oppCode: c.oppCode,
+                playerName: c.playerName,
+                statKey: c.statKey,
+                line: c.line,
+                bookOdds: formatAmerican(c.bookOddsNum || c.fairOdds)
+            };
+        }
+
+        
+        function sophiaTicketScore(ticketObj, legs) {
+            const legArr = Array.isArray(legs) ? legs : [];
+            const avgLeg = legArr.length
+                ? legArr.reduce((s, l) => s + Number(l.sophiaScore || l.score || 6.0), 0) / legArr.length
+                : 6.0;
+            const ev = Number((ticketObj && ticketObj.evPct) || (ticketObj && ticketObj.ev) || 0);
+            const evAdj = Math.max(-1.8, Math.min(1.8, ev / 10));
+            const seen = new Set();
+            let dupPenalty = 0;
+            legArr.forEach(l => {
+                const k = `${l.playerName || ''}:${l.statKey || ''}`;
+                if (seen.has(k)) dupPenalty += 0.4;
+                seen.add(k);
+            });
+            const score = Math.max(1.0, Math.min(10.0, avgLeg + evAdj - dupPenalty));
+            return Number(score.toFixed(1));
+        }
+
+        function sophiaRecommendBoost(ticketObj, legs, category) {
+            const cat = String(category || '').toUpperCase();
+            if (cat.includes('LOTTO')) return { label: 'NO BOOST', pct: 0, tier: 'skip' };
+            const legArr = Array.isArray(legs) ? legs : [];
+            const legCount = legArr.length;
+            const ev = Number((ticketObj && ticketObj.evPct) || (ticketObj && ticketObj.ev) || 0);
+            const score = sophiaTicketScore(ticketObj, legArr);
+
+            if (legCount >= 3 && ev > 0 && score >= 6.8) {
+                return { label: '50% BOOST', pct: 50, tier: '50' };
+            }
+            if (legCount >= 3 && ev > 0 && score >= 6.2) {
+                return { label: '30% BOOST', pct: 30, tier: '30' };
+            }
+            if (legCount >= 1 && ev >= 0 && score >= 5.8) {
+                return { label: '25% BOOST', pct: 25, tier: '25' };
+            }
+            return { label: 'NO BOOST', pct: 0, tier: 'skip' };
+        }
+
+        function buildQuickPlaySlips() {
+            const floorProb = Math.min(0.86, Math.max(0.68, (state.hitFloor || 75) / 100));
+            const floorPool = getCandidatesForBand(floorProb, 0.66, 0.88);
+            const bankrollPool = getCandidatesForBand(0.62, 0.48, 0.78);
+            const corePool = getCandidatesForBand(0.58, 0.45, 0.74);
+            const sniperPool = getCandidatesForBand(0.46, 0.30, 0.60);
+            const fullPool = floorPool.concat(corePool).concat(sniperPool).concat(bankrollPool);
+
+            const slips = [];
+            const seenSignatures = new Set();
+
+            function buildExactLegSlip(pool, exactLegs, minOdds, maxOdds, opts) {
+                const cfg = opts || {};
+                const startOffset = cfg.offset || 0;
+                const picked = [];
+                const usedPlayers = new Set();
+                const usedGames = new Set();
+
+                for (let idx = startOffset; idx < pool.length; idx++) {
+                    if (picked.length >= exactLegs) break;
+                    const c = pool[idx];
+                    if (usedPlayers.has(c.playerName)) continue;
+                    if (cfg.onePerGame && usedGames.has(c.gameId)) continue;
+                    picked.push(toSlipLeg(c));
+                    usedPlayers.add(c.playerName);
+                    usedGames.add(c.gameId);
+                }
+                if (picked.length !== exactLegs) return null;
+                const evalT = evaluateWholeTicketAndFlags(picked, 0);
+                if (!evalT) return null;
+                if (evalT.totalBookOdds < minOdds || evalT.totalBookOdds > maxOdds) return null;
+                return { legs: picked, ticket: evalT };
+            }
+
+            function buildLottoSlip(pool, exactLegs, minOdds, offset) {
+                const targetPool = (typeof corePool !== 'undefined' && corePool.length)
+                    ? corePool.concat(pool)
+                    : pool;
+                const floors = [Math.max(1000, minOdds || 1000)];
+                for (const floor of floors) {
+                    const picked = [];
+                    const usedPlayers = new Set();
+                    for (let idx = offset; idx < targetPool.length; idx++) {
+                        if (picked.length >= exactLegs) break;
+                        const c = targetPool[idx];
+                        if (!c || usedPlayers.has(c.playerName)) continue;
+                        picked.push(toSlipLeg(c));
+                        usedPlayers.add(c.playerName);
+                    }
+                    if (picked.length < Math.min(5, exactLegs)) continue;
+                    let evalT = evaluateWholeTicketAndFlags(picked, 0);
+                    if (!evalT) continue;
+                    if (evalT.totalBookOdds >= floor) {
+                        return { legs: picked, ticket: evalT };
+                    }
+                    for (let idx = 0; idx < targetPool.length; idx++) {
+                        if (picked.length >= 14) break;
+                        const c = targetPool[idx];
+                        if (!c || usedPlayers.has(c.playerName)) continue;
+                        picked.push(toSlipLeg(c));
+                        usedPlayers.add(c.playerName);
+                        const nextEval = evaluateWholeTicketAndFlags(picked, 0);
+                        if (nextEval) {
+                            evalT = nextEval;
+                            if (nextEval.totalBookOdds >= floor) {
+                                return { legs: picked, ticket: nextEval };
+                            }
+                        }
+                    }
+                }
+                return null;
+            }
+
+            const catCounts = {};
+            const _gamesArr = (typeof state !== 'undefined' && Array.isArray(state.gamesData) && state.gamesData.length)
+                ? state.gamesData
+                : ((typeof state !== 'undefined' && Array.isArray(state.games) && state.games.length) ? state.games : []);
+            const _gameCount = _gamesArr.length || 10;
+            const _scale = Math.max(0.5, Math.min(1.6, _gameCount / 10));
+            const catCaps = {
+                BANKROLL: Math.max(3, Math.round(6 * _scale)),
+                CORE: Math.max(3, Math.round(7 * _scale)),
+                SNIPER: Math.max(2, Math.round(5 * _scale)),
+                LOTTO: Math.max(2, Math.round(3 * _scale)),
+                MEGA_LOTTO: Math.max(2, Math.round(4 * _scale)),
+            };
+            const sniperPairs = new Set();
+            const legKey = l => `${l.playerName}:${l.statKey}`;
+            const playerStatUsage = {};
+
+            function addSlipObj(category, scope, title, built, isSmart) {
+                if (!built || !built.legs || !built.legs.length) return false;
+                const catKey = String(category || '').toUpperCase();
+                const capKey = catKey.includes('BANKROLL') ? 'BANKROLL'
+                    : (catKey.includes('CORE') ? 'CORE'
+                    : (catKey.includes('SNIPER') ? 'SNIPER'
+                    : (catKey.includes('LOTTO') ? 'MEGA_LOTTO' : catKey)));
+                const cap = catCaps[capKey] || 4;
+                if ((catCounts[catKey] || 0) >= cap) return false;
+                if (catKey.includes('LOTTO') && built.ticket && (Number(built.ticket.totalBookOdds) < 1000 || Number(built.ticket.totalBookOdds) > 2500)) return false;
+
+                // SGPx AST guard: avoid stacking 2+ AST props from the same team/game
+                if (String(scope || '').toUpperCase().includes('SGP')) {
+                    const astByGame = {};
+                    for (const l of built.legs) {
+                        if (String(l.statKey || '').toLowerCase() === 'ast') {
+                            const gk = l.gameId || l.teamCode || 'G';
+                            astByGame[gk] = (astByGame[gk] || 0) + 1;
+                            if (astByGame[gk] >= 2) return false;
+                        }
+                    }
+                }
+
+                // Exact signature check
+                const sig = built.legs.map(l => `${l.playerName}:${l.statKey}:${l.line}`).sort().join('|');
+                if (seenSignatures.has(sig)) return false;
+
+                // Anti-overlap: cap duplicate player/stat legs across same category & Jaccard similarity
+                const newSet = new Set(built.legs.map(legKey));
+                for (const existing of slips) {
+                    if (String(existing.category || '').toUpperCase() !== catKey) continue;
+                    const exSet = new Set((existing.legs || []).map(legKey));
+                    let inter = 0;
+                    newSet.forEach(k => { if (exSet.has(k)) inter++; });
+                    const union = new Set([...newSet, ...exSet]).size || 1;
+                    if (inter / union >= 0.78) return false;
+                }
+
+                // Cross-slip leg-pair cap in Sniper to kill repeat 2-leg clones
+                if (catKey === 'SNIPER' && (catCounts[catKey] || 0) < 3 && built.legs.length >= 2) {
+                    const keys = built.legs.map(legKey).sort();
+                    for (let i = 0; i < keys.length; i++) {
+                        for (let j = i + 1; j < keys.length; j++) {
+                            const pk = `${keys[i]}||${keys[j]}`;
+                            if (sniperPairs.has(pk)) return false;
+                        }
+                    }
+                    for (let i = 0; i < keys.length; i++) {
+                        for (let j = i + 1; j < keys.length; j++) {
+                            sniperPairs.add(`${keys[i]}||${keys[j]}`);
+                        }
+                    }
+                }
+
+                // Separate usage gate for LOTTO/MEGA_LOTTO so they aren't starved down to 1 slip
+                if (!catKey.includes('LOTTO')) {
+                    const maxUse = _gameCount >= 10 ? 5 : 4;
+                    if (built.legs.some(l => (playerStatUsage[legKey(l)] || 0) >= maxUse)) return false;
+                }
+
+                seenSignatures.add(sig);
+                catCounts[catKey] = (catCounts[catKey] || 0) + 1;
+                built.legs.forEach(l => {
+                    const k = legKey(l);
+                    playerStatUsage[k] = (playerStatUsage[k] || 0) + 1;
+                });
+                slips.push({ category, scope, title, legs: built.legs, ticket: built.ticket, isSmart: Boolean(isSmart) });
+                return true;
+            }
+
+            // 1. BANKROLL BUILDERS: High-value +EV straights (-150 or higher) OR 2-leg high-value stacks (~+100 range)
+            const plusEvBankroll = bankrollPool
+                .filter(c => (typeof c.evPct === 'number' ? c.evPct : 0) >= 0)
+                .sort((a, b) => ((b.evPct || 0) + (b.rankScore || b.sophiaScore) * 0.1) - ((a.evPct || 0) + (a.rankScore || a.sophiaScore) * 0.1));
+            const straightSource = plusEvBankroll.length ? plusEvBankroll : bankrollPool;
+
+            let bbCount = 0;
+            for (let i = 0; i < straightSource.length && bbCount < Math.min(4, Math.max(2, Math.floor((catCaps.BANKROLL || 6) / 2))); i++) {
+                const c = straightSource[i];
+                const leg = toSlipLeg(c);
+                const evalT = evaluateWholeTicketAndFlags([leg], 0);
+                if (evalT && evalT.totalBookOdds >= -180 && evalT.totalBookOdds <= 250 && evalT.ticketEv >= -1.0) {
+                    const evLabel = evalT.ticketEv > 0 ? ` (+${evalT.ticketEv.toFixed(1)}% EV)` : '';
+                    if (addSlipObj('Bankroll Builder', 'single', `+EV Straight${evLabel} • ${c.playerName} (${c.teamCode})`, { legs: [leg], ticket: evalT }, true)) {
+                        bbCount++;
+                    }
+                }
+            }
+
+            // 2-leg high-value stacks right around the +100 range (+85 to +160) for bankroll / ladder steps
+            const stackSource = floorPool.concat(plusEvBankroll).concat(corePool);
+            for (let i = 0; i < Math.max(5, Math.round(5 * _scale)); i++) {
+                const b2 = buildExactLegSlip(stackSource, 2, -140, 190, { onePerGame: true, offset: i * 2 });
+                if (b2) {
+                    addSlipObj('Bankroll Builder', 'multi', `2-Leg +100 Ladder Stack #${i + 1}`, b2, true);
+                }
+            }
+
+            // 2. CORE PLAYS: 3-4 legs in +150 to +350 (matches 3+ leg / +100+ boost rules)
+            for (let i = 0; i < Math.max(4, Math.round(4 * _scale)); i++) {
+                const c3 = buildExactLegSlip(corePool, 3, 150, 360, { onePerGame: true, offset: i * 2 });
+                if (c3) addSlipObj('Core Play', 'multi', `3-Game Core SGP+ #${i + 1}`, c3, true);
+                const c4 = buildExactLegSlip(floorPool.concat(corePool), 4, 150, 420, { onePerGame: true, offset: i * 3 });
+                if (c4) addSlipObj('Core Play', 'multi', `4-Game Core SGP+ #${i + 1}`, c4, true);
+            }
+            (state.gamesData || []).forEach(g => {
+                const gPool = corePool.filter(c => c.gameId === g.id).concat(floorPool.filter(c => c.gameId === g.id));
+                const g3 = buildExactLegSlip(gPool, 3, 150, 360, { offset: 0 });
+                if (g3) addSlipObj('Core Play', 'single', `${g.away.code} @ ${g.home.code} • 3-Leg Core SGP`, g3, true);
+                const g4 = buildExactLegSlip(gPool, 4, 150, 420, { offset: 0 });
+                if (g4) addSlipObj('Core Play', 'single', `${g.away.code} @ ${g.home.code} • 4-Leg Core SGP`, g4, true);
+            });
+
+            // 3. SNIPER PLAYS: 3-5 legs in +400 to +800 (higher-risk Core Play style, clears +300 boost mins)
+            [3, 4, 5, 6].forEach(legCount => {
+                for (let i = 0; i < Math.max(3, Math.round(3 * _scale)); i++) {
+                    const sn = buildExactLegSlip(sniperPool.concat(corePool), legCount, 350, 850, { onePerGame: true, offset: i * 2 + (legCount - 3) });
+                    if (sn) addSlipObj('Sniper Play', 'multi', `${legCount}-Leg Sniper Play #${i + 1}`, sn, true);
+                }
+            });
+            (state.gamesData || []).forEach(g => {
+                const gPool = sniperPool.filter(c => c.gameId === g.id).concat(corePool.filter(c => c.gameId === g.id));
+                const s4 = buildExactLegSlip(gPool, 4, 400, 820, { offset: 0 });
+                if (s4) addSlipObj('Sniper Play', 'single', `${g.away.code} @ ${g.home.code} • 4-Leg Sniper SGP`, s4, true);
+            });
+
+            // 4. MEGA LOTTOS: STRICT CAP of 1-3 per night (up to 2 Smart Floor + 1 Longshot)
+            let lottoCount = 0;
+            [6, 8].forEach((n, idx) => {
+                if (lottoCount >= 2) return;
+                const smartLotto = buildLottoSlip(floorPool.concat(corePool), n, 1000, idx * 3);
+                if (smartLotto && addSlipObj('Mega Lotto', 'multi', `${smartLotto.legs.length}-Leg Smart Floor Lotto #${idx + 1}`, smartLotto, true)) {
+                    lottoCount++;
+                }
+            });
+            if (lottoCount < 3) {
+                const longshot = buildLottoSlip(fullPool, 8, 1200, 2);
+                if (longshot && addSlipObj('Mega Lotto', 'multi', `${longshot.legs.length}-Leg Longshot Lotto`, longshot, false)) {
+                    lottoCount++;
+                }
+            }
+
+            
+            // sophia2LegBankrollPass: market-agnostic 2-leg Bankroll stacks
+            if (typeof bankrollPool !== 'undefined' && typeof floorPool !== 'undefined') {
+                const brPool = floorPool.concat(bankrollPool);
+                let builtCount = 0;
+                for (let off = 0; off < Math.min(brPool.length, 14) && builtCount < 4; off += 2) {
+                    const built2 = buildExactLegSlip(brPool, 2, -160, 240, { offset: off, onePerGame: true });
+                    if (built2 && addSlipObj('Bankroll Builder', 'multi', `2-Leg Floor Stack #${builtCount + 1}`, built2, true)) {
+                        builtCount++;
+                    }
+                }
+            }
+            const _summary = slips.reduce((acc, s) => {
+                const k = `${s.category}:${s.scope}`;
+                acc[k] = (acc[k] || 0) + 1;
+                return acc;
+            }, {});
+            console.log('[Sophia QP] games=', _gamesArr.length, 'scale=', _scale, 'total=', slips.length, _summary);
+            return { slips, highConf: floorPool };
+        }
+
+                function scoreGameEnvironment(game) {
+            if (!game) return { weight: 1.0, score: 0, tot: 222.0, absSpread: 5.5, vacatedPts: 0, reason: 'Balanced Spot' };
+            const tot = Number(game.projTotal || game.total || 222.0);
+            const hasSpread = game.spread !== undefined && game.spread !== null && Number.isFinite(Number(game.spread));
+            const absSpread = hasSpread ? Math.abs(Number(game.spread)) : 5.5;
+            const awayPlayers = (game.away && Array.isArray(game.away.players)) ? game.away.players : [];
+            const homePlayers = (game.home && Array.isArray(game.home.players)) ? game.home.players : [];
+            const vacatedPts = awayPlayers.concat(homePlayers)
+                .filter(pl => pl.status === 'OUT')
+                .reduce((acc, pl) => {
+                    const bPts = pl.base ? Number(pl.base.pts || 0) : Number((pl.stats && pl.stats.pts) || 0);
+                    return acc + (bPts >= 8 ? bPts : 0);
+                }, 0);
+
+            const paceBonus = (tot - 220) * 0.012;
+            const blowoutPenalty = absSpread >= 10 ? -0.06 : (absSpread <= 4.5 ? 0.025 : 0);
+            const usageBonus = Math.min(0.06, vacatedPts * 0.002);
+            const weight = Math.max(0.85, Math.min(1.18, 1.0 + paceBonus + blowoutPenalty + usageBonus));
+            const score = (tot - 210) * 1.15 + Math.max(-12, (8.0 - absSpread) * 2.2) + Math.min(18, vacatedPts * 0.45);
+
+            const tags = [];
+            if (tot >= 225) tags.push(`High Total ${tot.toFixed(1)}`);
+            else if (tot >= 219) tags.push(`Pace ${tot.toFixed(1)}`);
+            if (absSpread <= 4.5) tags.push('Tight Line');
+            if (vacatedPts >= 18) tags.push(`+${vacatedPts.toFixed(0)} Vacated PTS`);
+            return { weight, score, tot, absSpread, vacatedPts, reason: tags.slice(0, 2).join(' • ') || 'Active Sim Spot' };
+        }
+
+        function getGameEnvironmentWeight(game) {
+            return scoreGameEnvironment(game).weight;
+        }
+
+                        function getPlayerTrendStatus(p, starredSet) {
+            if (!p) return { badge: '', label: 'Neutral', isHot: false, isCold: false, isStarred: false, deltaPct: 0, edgeScore: 0, minTrend: '', hasL5: false };
+            const statPra = p.stats ? (parseStatVal(p.stats.pts) + parseStatVal(p.stats.reb) + parseStatVal(p.stats.ast)) : 0;
+            const basePra = parseStatVal((p.base && p.base.pra) || (p.stats && p.stats.pra) || statPra || 0);
+            const adjPra = parseStatVal((p.adj && p.adj.pra) || basePra);
+            const l5Pra = parseStatVal((p.l5 && p.l5.pra) || (p.last5 && p.last5.pra) || 0);
+            const l10Pra = parseStatVal((p.l10 && p.l10.pra) || (p.last10 && p.last10.pra) || 0);
+            const recentPra = l5Pra > 0 ? l5Pra : l10Pra;
+            const windowLabel = l5Pra > 0 ? 'L5' : (l10Pra > 0 ? 'L10' : '');
+
+            const baseMin = parseStatVal((p.base && p.base.min) || (p.stats && p.stats.min) || 0);
+            const l5Min = parseStatVal((p.l5 && p.l5.min) || (p.last5 && p.last5.min) || (p.l10 && p.l10.min) || 0);
+            const adjMin = parseStatVal(p.adjMin || baseMin || 0);
+
+            const hitRate = parseStatVal(p.hitRate || p.simHitRate || 0);
+            const usg = parseStatVal(p.usg || p.usageRate || (p.adv && p.adv.usg) || 0);
+            const defEdge = parseStatVal(p.matchupEdge || p.defEdge || p.oppDefDiff || 0);
+
+            const hasRecent = recentPra > 0 && basePra > 0;
+            const projDiff = adjPra - basePra;
+            const projPct = basePra > 0 ? (projDiff / basePra) * 100 : 0;
+            const recDiff = hasRecent ? (recentPra - basePra) : 0;
+            const recPct = hasRecent ? (recDiff / basePra) * 100 : 0;
+
+            // Use real L5/L10 game logs when present; otherwise fall back to projected vs. season PRA edge
+            const isHot = hasRecent
+                ? (recPct >= 10 && recDiff >= 2.0)
+                : (p.status !== 'OUT' && adjMin >= 15 && projPct >= 5 && projDiff >= 1.5);
+            const isCold = hasRecent
+                ? (recPct <= -10 && recDiff <= -2.0)
+                : (p.status !== 'OUT' && adjMin >= 15 && projPct <= -5 && projDiff <= -1.5);
+
+            // Matchup-edge score for 1-3 per-game STARRED picks
+            let edgeScore = 0;
+            if (p.status !== 'OUT' && adjMin >= 15) {
+                const formPts = hasRecent
+                    ? Math.min(45, Math.max(0, (Math.max(0, recPct) / 15.0) * 33 + (Math.max(0, recDiff) / 4.5) * 12))
+                    : Math.min(35, Math.max(0, (Math.max(0, projPct) / 10.0) * 25 + (Math.max(0, projDiff) / 3.0) * 10));
+                const simPts = Math.min(30, Math.max(0, (Math.max(0, projPct) / 12.0) * 20 + (Math.max(0, projDiff) / 4.0) * 10));
+                const minDelta = (baseMin > 0 && l5Min > 0) ? Math.max(0, l5Min - baseMin) : Math.max(0, adjMin - baseMin);
+                const oppPts = Math.min(15, Math.max(0, minDelta * 3.0 + (usg >= 24 ? 4 : 0)));
+                const matchPts = Math.min(10, Math.max(0, (hitRate >= 70 ? ((hitRate - 65) / 25) * 10 : 0) + (defEdge > 0 ? defEdge * 2 : 0)));
+                edgeScore = Math.round(formPts + simPts + oppPts + matchPts);
+            }
+
+            const key = `${p.teamCode || ''}_${p.name || ''}`;
+            const isStarred = starredSet ? starredSet.has(key) : (edgeScore >= 62);
+
+            let minTrend = '';
+            if (baseMin > 0 && l5Min > 0) {
+                const diff = l5Min - baseMin;
+                if (diff >= 2.5) minTrend = `MIN +${diff.toFixed(1)}`;
+                else if (diff <= -2.5) minTrend = `MIN ${diff.toFixed(1)}`;
+            }
+
+            let badge = '<span class="px-1.5 py-0.5 rounded bg-slate-800 font-mono text-[10px] font-bold text-slate-400">STEADY</span>';
+            let label = 'Steady';
+            if (isStarred) {
+                badge = '<span class="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 font-mono text-[10px] font-bold text-amber-300">STARRED</span>';
+                label = 'Starred';
+            } else if (isHot) {
+                badge = `<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/30 font-mono text-[10px] font-bold text-emerald-300">HOT ${windowLabel}</span>`;
+                label = `Hot (${windowLabel})`;
+            } else if (isCold) {
+                badge = `<span class="px-1.5 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/30 font-mono text-[10px] font-bold text-cyan-300">COLD ${windowLabel}</span>`;
+                label = `Cold (${windowLabel})`;
+            }
+            return { badge, label, isHot, isCold, isStarred, deltaPct: hasRecent ? recPct : projPct, edgeScore, minTrend, hasL5: hasRecent };
+        }
+
+function renderCategorySpotlights(evaluated) {
+            const spotlightEl = document.getElementById('gotdQpGrid');
+            if (!spotlightEl) return;
+
+            // Top 2 best game environments using the same scoring engine as Suggested Plays
+            const topGames = (state.gamesData || [])
+                .map(g => ({ game: g, env: scoreGameEnvironment(g) }))
+                .sort((a, b) => b.env.score - a.env.score)
+                .slice(0, 2);
+
+            const gameCardsHtml = topGames.map((item, idx) => {
+                const g = item.game;
+                const sp = (g.spread !== undefined && g.spread !== null && Number.isFinite(Number(g.spread)))
+                    ? (Number(g.spread) > 0 ? `+${Number(g.spread)}` : `${Number(g.spread)}`)
+                    : 'EVEN';
+                return `
+                    <div class="bg-slate-950 border border-amber-500/30 hover:border-amber-400/60 rounded-xl p-3 flex flex-col justify-between gap-2 transition">
+                        <div>
+                            <div class="flex items-center justify-between gap-1">
+                                <span class="font-mono text-[10px] font-bold uppercase text-amber-300">Game of the Day #${idx + 1}</span>
+                                <span class="font-mono text-[10px] font-bold text-cyan-300">O/U ${item.env.tot.toFixed(1)} • ${sp}</span>
+                            </div>
+                            <p class="text-xs font-extrabold text-white mt-1">${g.away.code} @ ${g.home.code}</p>
+                            <p class="text-[11px] text-emerald-400 mt-0.5">${item.env.reason}</p>
+                        </div>
+                        <button type="button" data-open-sim-game="${g.id}" class="qp-open-game-btn w-full py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 font-mono text-[11px] font-bold text-amber-200 transition">Open Sim Box Score →</button>
+                    </div>
+                `;
+            }).join('');
+
+            // Smartest Plays of the Day (Core & Sniper priority, plus Smart Lotto if available)
+            const smartCats = ['Core Play', 'Sniper Play'];
+            const offset = Number(state.qpSpotlightOffset || 0);
+            const ticketCardsHtml = smartCats.map(cat => {
+                const matches = evaluated.filter(s => s.category === cat && s.isSmart !== false);
+                const match = matches.length ? matches[offset % matches.length] : null;
+                if (!match) {
+                    return `<div class="bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-400"><span class="font-bold text-cyan-300">${cat}</span><p class="mt-1">No suggested ticket in range</p></div>`;
+                }
+                const legsPreview = match.ticket.evalLegs.slice(0, 3).map(l => `${l.playerName} ${l.line}+ ${STAT_LABELS[l.statKey]}`).join(' • ');
+                const extraCount = match.ticket.evalLegs.length > 3 ? ` (+${match.ticket.evalLegs.length - 3})` : '';
+                return `
+                    <div class="bg-slate-950 border border-slate-800 hover:border-cyan-500/40 rounded-xl p-3 flex flex-col justify-between gap-2 transition">
+                        <div>
+                            <div class="flex items-center justify-between gap-1">
+                                <span class="font-mono text-[10px] font-bold uppercase text-cyan-300">Play of the Day • ${cat}</span>
+                                <span class="font-mono text-xs font-extrabold text-emerald-400">${formatAmerican(match.ticket.totalBookOdds)}</span>
+                            </div>
+                            <p class="text-xs font-extrabold text-white mt-1 truncate">${match.title}</p>
+                            <p class="text-[11px] text-slate-400 mt-1 line-clamp-2">${legsPreview}${extraCount}</p>
+                        </div>
+                        <button type="button" data-qp-slip-json="${encodeURIComponent(JSON.stringify(match.legs))}" class="qp-spotlight-load-btn w-full py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 font-mono text-[11px] font-bold text-cyan-200 transition">Load Suggested Ticket →</button>
+                    </div>
+                `;
+            }).join('');
+
+            spotlightEl.innerHTML = gameCardsHtml + ticketCardsHtml;
+
+            spotlightEl.querySelectorAll('.qp-open-game-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const gid = btn.getAttribute('data-open-sim-game');
+                    if (!gid) return;
+                    state.selectedGameId = gid;
+                    const sel = document.getElementById('matchupFilter');
+                    if (sel) sel.value = gid;
+                    const simTab = document.querySelector('[data-tab="sim"]');
+                    if (simTab) simTab.click();
+                    renderAll();
+                });
+            });
+
+            spotlightEl.querySelectorAll('.qp-spotlight-load-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const raw = btn.getAttribute('data-qp-slip-json');
+                    if (raw) loadQuickPlaySlip(raw);
+                });
+            });
+        }
+        
+        function sophiaTicketScoreBadge(ticket, legs, category) {
+            const score = (typeof sophiaTicketScore === 'function') ? sophiaTicketScore(ticket, legs) : 6.0;
+            const rec = (typeof sophiaRecommendBoost === 'function')
+                ? sophiaRecommendBoost(ticket, legs, category)
+                : { label: 'NO BOOST', pct: 0, tier: 'skip' };
+            const tone = score >= 6.0 ? '#22c55e' : (score >= 4.5 ? '#f59e0b' : '#ef4444');
+            const boostColor = rec.pct >= 30 ? '#22c55e' : (rec.pct > 0 ? '#38bdf8' : '#94a3b8');
+            return `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+                <span style="padding:4px 10px;border-radius:999px;border:1px solid ${tone};color:${tone};font-weight:700;font-size:12px;">★ Ticket Sophia ${score.toFixed(1)} / 10</span>
+                <span style="padding:4px 10px;border-radius:999px;border:1px solid ${boostColor};color:${boostColor};font-weight:700;font-size:12px;">${rec.label}</span>
+            </div>`;
+        }
+
+        function renderQuickPlay() {
+            const built = buildQuickPlaySlips();
+            const slips = built.slips;
+            const highConf = built.highConf;
+            const evaluated = slips.filter(s => Boolean(s.ticket));
+
+            renderCategorySpotlights(evaluated);
+
+            const filtered = evaluated.filter(s => {
+                if (state.qpScope !== 'all' && s.scope !== state.qpScope) return false;
+                if (state.qpScope === 'SGP' && state.selectedGameId && !state.qpIgnoreGameLink) {
+                    const gObj = (state.gamesData || []).find(g => g.id === state.selectedGameId);
+                    const codes = gObj ? [gObj.away?.code, gObj.home?.code].filter(Boolean) : [];
+                    const matchesGame = (s.gameId && s.gameId === state.selectedGameId) ||
+                        (s.legs || []).some(l => l.gameId === state.selectedGameId || codes.includes(l.teamCode));
+                    if (matchesGame === false && (s.legs || []).length) return false;
+                }
+                if (state.qpCategory !== 'all' && s.category !== state.qpCategory) return false;
+                if (state.qpOddsFilter !== 'all') {
+                    const minOdds = parseInt(state.qpOddsFilter, 10);
+                    if (s.ticket.totalBookOdds < minOdds) return false;
+                }
+                return true;
+            }).sort((a, b) => {
+                if (state.qpSort === 'prob') return b.ticket.jointProb - a.ticket.jointProb;
+                if (state.qpSort === 'ev') return b.ticket.ticketEv - a.ticket.ticketEv;
+                if (state.qpSort === 'odds') return b.ticket.totalBookOdds - a.ticket.totalBookOdds;
+                const sophA = a.ticket.evalLegs.reduce((acc, l) => acc + l.sophiaScore, 0) / a.ticket.evalLegs.length;
+                const sophB = b.ticket.evalLegs.reduce((acc, l) => acc + l.sophiaScore, 0) / b.ticket.evalLegs.length;
+                return sophB - sophA;
+            });
+
+            const countBadge = document.getElementById('qpCountBadge');
+            if (countBadge) countBadge.textContent = `${filtered.length} Slip${filtered.length === 1 ? '' : 's'}`;
+
+            const gridEl = document.getElementById('quickPlayCardsGrid');
+            if (gridEl) {
+                if (!filtered.length) {
+                    gridEl.innerHTML = '<div class="col-span-full text-center py-8 text-xs text-slate-400">No simulated slips match that filter combination.</div>';
+                } else {
+                    gridEl.innerHTML = filtered.map(s => {
+                        const avgSoph = (s.ticket.evalLegs.reduce((acc, l) => acc + l.sophiaScore, 0) / s.ticket.evalLegs.length).toFixed(1);
+                        const scopeTag = s.scope === 'single' ? 'SINGLE GAME' : 'MULTI-GAME';
+                        const evVal = s.ticket.ticketEv;
+                        const legsHtml = s.ticket.evalLegs.map(l => `
+                            <div class="flex items-center justify-between bg-slate-900 rounded-lg px-2.5 py-1.5 text-xs">
+                                <span class="font-bold text-slate-100">${l.playerName} <span class="text-slate-500 font-mono">(${l.teamCode})</span></span>
+                                <span class="font-mono font-bold text-emerald-400">${l.line}+ ${STAT_LABELS[l.statKey]} <span class="text-slate-400 text-[10px]">${(l.simProb * 100).toFixed(0)}%</span></span>
+                            </div>
+                        `).join('');
+                        return `
+                            <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 flex flex-col justify-between gap-4 hover:border-slate-700 transition">
+                                <div class="space-y-2.5">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <div class="flex items-center gap-1.5">
+                                            <span class="px-2 py-0.5 rounded bg-cyan-500/15 font-mono text-[10px] font-bold text-cyan-300">${s.category}</span>
+                                            <span class="px-1.5 py-0.5 rounded bg-slate-800 font-mono text-[9px] font-bold text-slate-400">${scopeTag}</span>
+                                        </div>
+                                        <span class="font-mono text-sm font-extrabold text-emerald-400">${formatAmerican(s.ticket.totalBookOdds)}</span>
+                                    </div>
+                                    <h3 class="text-sm font-extrabold text-white">${s.title}</h3>
+                                    <div class="space-y-1.5 max-h-64 overflow-y-auto pr-1">
+                                        ${legsHtml}
+                                    </div>
+                                </div>
+                                <div class="pt-3 border-t border-slate-800 space-y-2.5">
+                                    <div class="flex items-center justify-between font-mono text-[11px] text-slate-400">
+                                        <span>Sophia <strong class="text-white">${avgSoph}</strong></span>
+                                        <span>Hit <strong class="text-cyan-300">${(s.ticket.jointProb * 100).toFixed(1)}%</strong></span>
+                                        <span>EV <strong class="${evVal >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${evVal >= 0 ? '+' : ''}${evVal.toFixed(1)}%</strong></span>
+                                        <span>Legs <strong class="text-slate-200">${s.ticket.evalLegs.length}</strong></span>
+                                    </div>
+                                    <button type="button" data-qp-slip-json="${encodeURIComponent(JSON.stringify(s.legs))}" class="qp-send-slip-btn w-full py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-xs font-extrabold text-slate-950 transition">
+                                        Send Slip to Betslip Analyzer →
+                                    </button>
+                                </div>
+                            </div>
+                        `;
+                    }).join('');
+
+                    gridEl.querySelectorAll('.qp-send-slip-btn').forEach(btn => {
+                        btn.addEventListener('click', () => {
+                            const raw = btn.getAttribute('data-qp-slip-json');
+                            if (raw) loadQuickPlaySlip(raw);
+                        });
+                    });
+                }
+            }
+
+            const anchorsEl = document.getElementById('quickPlayAnchorsList');
+            if (anchorsEl) {
+                anchorsEl.innerHTML = highConf.slice(0, 6).map(c => {
+                    const legObj = {
+                        gameId: c.gameId,
+                        teamCode: c.teamCode,
+                        oppCode: c.oppCode,
+                        playerName: c.playerName,
+                        statKey: c.statKey,
+                        line: c.line,
+                        bookOdds: formatAmerican(c.bookOddsNum || c.fairOdds)
+                    };
+                    return `
+                        <div class="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs">
+                            <div>
+                                <span class="font-bold text-white">${c.playerName}</span>
+                                <span class="font-mono text-slate-400 ml-1">${c.teamCode} vs ${c.oppCode} • ${c.line}+ ${STAT_LABELS[c.statKey]} (${(c.simProb * 100).toFixed(0)}%)</span>
+                            </div>
+                            <button type="button" data-qp-leg-json="${encodeURIComponent(JSON.stringify(legObj))}" class="qp-stack-leg-btn px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 font-mono text-[11px] font-bold text-emerald-300">+ Stack</button>
+                        </div>
+                    `;
+                }).join('');
+
+                anchorsEl.querySelectorAll('.qp-stack-leg-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const raw = btn.getAttribute('data-qp-leg-json');
+                        if (raw) stackEncodedLeg(raw);
+                    });
+                });
+            }
+
+            const spotlightsEl = document.getElementById('quickPlaySpotlightsGrid');
+            if (spotlightsEl) {
+                const allPlayers = getAllScheduledPlayers();
+                const spotlights = allPlayers
+                    .filter(p => p.status !== 'OUT')
+                    .sort((a, b) => ((b.roleBumpPts || 0) * 10 + parseStatVal(b.adj && b.adj.pra)) - ((a.roleBumpPts || 0) * 10 + parseStatVal(a.adj && b.adj.pra)))
+                    .slice(0, 4);
+
+                spotlightsEl.innerHTML = spotlights.map(p => {
+                    const statusNote = (p.roleBumpPts || 0) >= 0.6
+                        ? ''
+                        : (p.status === 'GTD' ? 'GTD Watch' : 'Active Rotation');
+                    return `
+                        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-1">
+                            <div class="flex items-center justify-between">
+                                <span class="font-bold text-xs text-white">${p.name}</span>
+                                <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300">${p.teamCode}</span>
+                            </div>
+                            <p class="font-mono text-[11px] text-emerald-400">Fair PRA: ${parseStatVal(p.adj && p.adj.pra).toFixed(1)} (26-27 Avg ${parseStatVal(p.base && p.base.pra).toFixed(1)})</p>
+                            <p class="text-[10px] text-amber-300">${statusNote}</p>
+                        </div>
+                    `;
+                }).join('');
+            }
+        }
+
+        function loadQuickPlaySlip(encoded) {
+            const legs = JSON.parse(decodeURIComponent(encoded));
+            state.betslip = legs;
+            state.customSgpOdds = {};
+            if (legs[0]) state.selectedGameId = legs[0].gameId;
+            switchMainTab('sim');
+            populateMatchupSelect();
+            renderGamesOfTheDay();
+            renderActiveMatchupBoxScore();
+            renderBetslip();
+            document.getElementById('ticketSlipPanel').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function stackEncodedLeg(encoded) {
+            addLegToSlip(JSON.parse(decodeURIComponent(encoded)));
+        }
+
+        function getAllScheduledPlayers() {
+            const out = [];
+            state.gamesData.forEach(g => {
+                computeTeamAdjustedPlayers(g.away, g.home, g).forEach(p => out.push({ ...p, gameId: g.id, teamCode: g.away.code, oppCode: g.home.code }));
+                computeTeamAdjustedPlayers(g.home, g.away, g).forEach(p => out.push({ ...p, gameId: g.id, teamCode: g.home.code, oppCode: g.away.code }));
+            });
+            return out;
+        }
+
+        function populateLookupTeams() {
+            const sel = document.getElementById('lookupTeamFilter');
+            const codes = [];
+            state.gamesData.forEach(g => {
+                if (!codes.includes(g.away.code)) codes.push(g.away.code);
+                if (!codes.includes(g.home.code)) codes.push(g.home.code);
+            });
+            sel.innerHTML = `<option value="ALL">All Today's Teams (${codes.length})</option>` + codes.map(c => `<option value="${c}">${c}</option>`).join('');
+        }
+
+        
+        function formatVsOppSummary(p) {
+            const vo = p && p.vs_opp;
+            if (!vo || (!vo.pts && !vo.reb && !vo.ast && !vo.tpm)) return '';
+            const oppTag = p.vs_opp_abbr || p.oppCode || 'OPP';
+            const pts = parseStatVal(vo.pts).toFixed(1);
+            const reb = parseStatVal(vo.reb).toFixed(1);
+            const ast = parseStatVal(vo.ast).toFixed(1);
+            const tpm = parseStatVal(vo.tpm).toFixed(1);
+            return `<div class="text-[11px] font-mono text-cyan-300 bg-slate-950/90 border border-slate-800 rounded-lg px-2.5 py-1.5 mt-2">vs ${oppTag} Career: <strong class="text-white">${pts} PTS</strong> • ${reb} REB • ${ast} AST • ${tpm} 3PM</div>`;
+        }
+function renderPlayerLookup() {
+            const q = document.getElementById('playerSearchInput').value.trim().toLowerCase();
+            const teamFilter = document.getElementById('lookupTeamFilter').value;
+            const trendFilter = document.getElementById('lookupTrendFilter').value;
+
+            let players = getAllScheduledPlayers();
+            if (teamFilter !== 'ALL') players = players.filter(p => p.teamCode === teamFilter);
+            if (q) players = players.filter(p => p.name.toLowerCase().includes(q) || p.teamCode.toLowerCase().includes(q));
+            if (trendFilter === 'GTD') players = players.filter(p => p.status === 'GTD');
+                        // Compute top 1-3 true edge players PER GAME (no star-name bias)
+            const _byGame = {};
+            players.forEach(p => {
+                if (p.status === 'OUT') return;
+                const gKey = p.gameId || [p.teamCode || '', p.oppCode || ''].sort().join('_');
+                if (!_byGame[gKey]) _byGame[gKey] = [];
+                const st = getPlayerTrendStatus(p, null);
+                if (st.edgeScore >= 32) {
+                    _byGame[gKey].push({ key: `${p.teamCode || ''}_${p.name || ''}`, score: st.edgeScore });
+                }
+            });
+            const _starredEdgeSet = new Set();
+            Object.values(_byGame).forEach(list => {
+                list.sort((a, b) => b.score - a.score);
+                list.slice(0, 3).forEach(item => _starredEdgeSet.add(item.key));
+            });
+
+            if (trendFilter === 'OUT') players = players.filter(p => p.status === 'OUT');
+            if (trendFilter === 'STARRED') {
+                const scored = players
+                    .map(p => ({ p, st: getPlayerTrendStatus(p, null) }))
+                    .filter(x => x.p.status !== 'OUT' && x.st.edgeScore >= 55)
+                    .sort((a, b) => b.st.edgeScore - a.st.edgeScore);
+                const perGame = new Map();
+                const capped = [];
+                for (const item of scored) {
+                    const gKey = item.p.gameId || item.p.teamCode || 'SLATE';
+                    const gCount = perGame.get(gKey) || 0;
+                    if (gCount >= 2) continue;
+                    perGame.set(gKey, gCount + 1);
+                    capped.push(item.p);
+                    if (capped.length >= 12) break;
+                }
+                players = capped.length ? capped : players.filter(p => getPlayerTrendStatus(p, _starredEdgeSet).isStarred).slice(0, 12);
+            }
+            if (trendFilter === 'HOT') players = players.filter(p => getPlayerTrendStatus(p, _starredEdgeSet).isHot);
+            if (trendFilter === 'COLD') players = players.filter(p => getPlayerTrendStatus(p, _starredEdgeSet).isCold);
+            players.sort((a, b) => {
+                const ta = getPlayerTrendStatus(a, _starredEdgeSet);
+                const tb = getPlayerTrendStatus(b, _starredEdgeSet);
+                if (ta.isStarred !== tb.isStarred) return tb.isStarred ? 1 : -1;
+                if (tb.edgeScore !== ta.edgeScore) return tb.edgeScore - ta.edgeScore;
+                return (tb.deltaPct || 0) - (ta.deltaPct || 0);
+            });
+
+            
+            // sophiaHotColdHardCap_5_12: keep HOT and COLD strict (5-12 players)
+            if (trendFilter === 'HOT' || trendFilter === 'COLD') {
+                const isHotMode = trendFilter === 'HOT';
+                const pool = getAllScheduledPlayers().filter(pl => {
+                    if (pl.status === 'OUT') return false;
+                    if (teamFilter !== 'ALL' && pl.teamCode !== teamFilter) return false;
+                    if (q && !(pl.name.toLowerCase().includes(q) || pl.teamCode.toLowerCase().includes(q))) return false;
+                    return true;
+                });
+                const ranked = pool.map(pl => {
+                    const st = getPlayerTrendStatus(pl, _starredEdgeSet);
+                    const pra = Number((pl.base && pl.base.pra) || (pl.stats && pl.stats.pra) || 0);
+                    const adjPra = Number((pl.adj && pl.adj.pra) || pra);
+                    const l5Pra = Number((pl.l5 && pl.l5.pra) || (pl.last5 && pl.last5.pra) || 0);
+                    const l10Pra = Number((pl.l10 && pl.l10.pra) || (pl.last10 && pl.last10.pra) || 0);
+                    const recent = l5Pra > 0 ? l5Pra : (l10Pra > 0 ? l10Pra : adjPra);
+                    const deltaPct = pra > 0 ? ((recent - pra) / pra) * 100 : (st.deltaPct || 0);
+                    const fgPct = Number((pl.l5 && pl.l5.fgPct) || (pl.stats && pl.stats.fgPct) || 0);
+                    const baseFg = Number((pl.base && pl.base.fgPct) || fgPct || 0);
+                    const fgDelta = (fgPct > 0 && baseFg > 0) ? (fgPct - baseFg) : 0;
+                    const score = deltaPct + fgDelta * 0.35;
+                    return { pl, st, score };
+                });
+
+                const strictMatches = ranked
+                    .filter(x => isHotMode ? (x.st.isHot && x.score >= 6) : (x.st.isCold && x.score <= -6))
+                    .sort((a, b) => isHotMode ? (b.score - a.score) : (a.score - b.score));
+
+                let chosen = strictMatches.map(x => x.pl);
+                if (chosen.length < 5) {
+                    const fallback = ranked
+                        .filter(x => !chosen.includes(x.pl))
+                        .sort((a, b) => isHotMode ? (b.score - a.score) : (a.score - b.score))
+                        .slice(0, Math.max(0, 8 - chosen.length))
+                        .map(x => x.pl);
+                    chosen = chosen.concat(fallback);
+                }
+                players = chosen.slice(0, 12);
+            }
+
+            document.getElementById('playerLookupGrid').innerHTML = players.map(p => {
+                const isOut = p.status === 'OUT';
+                const escapedName = p.name.replace(/'/g, "\\'");
+                const _tr = getPlayerTrendStatus(p, _starredEdgeSet);
+                    return `
+                    <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
+                        <div class="flex items-start justify-between">
+                            <div>
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="px-2 py-0.5 rounded bg-slate-800 font-mono text-[10px] font-bold text-cyan-300">${p.teamCode}</span>
+                                    <h3 class="text-sm font-extrabold text-white">${p.name}</h3>
+                                    ${_tr.badge}
+                                    ${_tr.minTrend ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 font-mono text-[10px] font-bold text-emerald-300">${_tr.minTrend}</span>` : ''}
+                        ${formatVsOppSummary(p)}
+                                    <span class="font-mono text-[10px] text-slate-500">${p.pos}</span>
+                                </div>
+                                <p class="text-[11px] text-slate-400 mt-0.5">vs ${p.oppCode} • ${p.gp} GP • Sim Min ${isOut ? '0.0' : p.adjMin.toFixed(1)} </p>
+                                ${p.note && p.status !== 'ACT' ? `<p class="text-[10px] ${isOut ? 'text-rose-400' : 'text-amber-300'}">${p.note}</p>` : ''}
+                            </div>
+                            <span class="px-2 py-0.5 rounded font-mono text-[10px] font-bold ${
+                                isOut ? 'bg-rose-500/20 text-rose-300' : p.status === 'GTD' ? 'bg-amber-500/20 text-amber-300' : 'bg-emerald-500/15 text-emerald-300'
+                            }">${p.status}</span>
+                        </div>
+                        <div class="grid grid-cols-5 gap-1.5 text-center font-mono">
+                            ${['pts', 'reb', 'ast', 'tpm', 'pra'].map(sk => {
+                                const floor = isOut ? null : getCalibratedFloor(p.adj[sk], sk, 75);
+                                const line = floor || 1;
+                                const hit = isOut ? 0 : Math.round(computeSingleStatHitProb(line, p.adj[sk], STAT_CV[sk]) * 100);
+                                return `
+                                    <button type="button" ${isOut ? 'disabled' : `onclick="quickStackLookup('${p.gameId}', '${p.teamCode}', '${p.oppCode}', '${escapedName}', '${sk}', ${line})"`}
+                                            class="bg-slate-950 border border-slate-800 hover:border-emerald-400 rounded-xl p-2 transition disabled:opacity-40">
+                                        <div class="text-[9px] text-slate-400 uppercase">${STAT_LABELS[sk]}</div>
+                                        <div class="text-xs font-extrabold text-white mt-0.5">${isOut ? '0.0' : p.adj[sk].toFixed(1)}</div>
+                                        <div class="text-[9px] text-slate-500">Avg ${p.base[sk].toFixed(1)}</div>
+                                        ${!isOut ? `<div class="text-[9px] font-bold text-emerald-400 mt-0.5">${line}+ (${hit}%)</div>` : ''}
+                                    </button>
+                                `;
+                            }).join('')}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function quickStackLookup(gameId, teamCode, oppCode, playerName, statKey, line) {
+            const ev = evaluatePropLeg({ gameId, teamCode, oppCode, playerName, statKey, line });
+            addLegToSlip({
+                gameId, teamCode, oppCode, playerName, statKey, line,
+                bookOdds: ev ? formatAmerican(ev.fairOdds) : '-115'
+            });
+            switchMainTab('sim');
+            document.getElementById('ticketSlipPanel').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function getStatValue(p, cat) {
+            if (cat === 'pra') return +(p.pts + p.reb + p.ast).toFixed(1);
+            return +(Number(p[cat] || 0)).toFixed(1);
+        }
+
+        
+        function sophiaCalibratedFloor(player, statKey, avgVal) {
+            const v = Number(avgVal);
+            if (!Number.isFinite(v) || v <= 0) return '—';
+            const raw = player && (player.floor75 || player.floors75 || player.hitFloors);
+            if (raw && typeof raw === 'object') {
+                const candidate = Number(raw[statKey] ?? raw[statKey.toLowerCase()]);
+                if (Number.isFinite(candidate) && candidate > 0 && candidate <= v * 1.15) {
+                    return `${Math.max(1, Math.round(candidate))}+`;
+                }
+            }
+            const factorMap = { pts: 0.76, reb: 0.72, ast: 0.68, tpm: 0.62, stl: 0.55, blk: 0.55, pra: 0.78 };
+            const k = (statKey || 'pts').toLowerCase();
+            const f = factorMap[k] || 0.75;
+            const floorVal = Math.max(1, Math.floor(v * f));
+            return `${floorVal}+`;
+        }
+
+        function renderLeagueLeaders() {
+            const body = document.getElementById('leagueLeadersBody');
+            if (!body) return;
+            const cat = state.leaderCat || 'pts';
+            const lph = document.getElementById('leaderProjHeader');
+            if (lph) lph.textContent = '75% Floor';
+
+            const players = (typeof getAllScheduledPlayers === 'function' ? getAllScheduledPlayers() : [])
+                .filter(p => (p.gp || 0) >= 5);
+
+            const sorted = players.slice().sort((a, b) => getStatValue(b, cat) - getStatValue(a, cat)).slice(0, 50);
+
+            body.innerHTML = sorted.map((p, idx) => {
+                const val = getStatValue(p, cat);
+                const rawFloor = typeof getCalibratedFloor === 'function'
+                    ? getCalibratedFloor(val, cat, 0.75)
+                    : null;
+                const floorNum = (rawFloor && typeof rawFloor === 'object')
+                    ? Number(rawFloor.line ?? rawFloor.floor ?? rawFloor.value ?? NaN)
+                    : Number(rawFloor);
+                const floorText = Number.isFinite(floorNum) && floorNum > 0
+                    ? `${sophiaCalibratedFloor(p, typeof cat !== 'undefined' ? cat : 'pts', val)}`
+                    : '—';
+                const status = (p.status || 'ACT').toUpperCase();
+                const statusClass = status === 'OUT'
+                    ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                    : (status === 'GTD' || status === 'Q')
+                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                        : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+
+                return `
+                    <tr class="hover:bg-slate-800/40">
+                        <td class="py-3 pl-4 pr-2 font-mono text-slate-400">${idx + 1}</td>
+                        <td class="px-3 py-3 font-bold text-white">${p.name || p.playerName || 'Unknown'}</td>
+                        <td class="px-3 py-3 font-mono text-slate-300">${normAbbr(p.team || '')} <span class="text-slate-500">(${p.gp || 0} GP)</span></td>
+                        <td class="px-3 py-3 text-right font-mono font-bold text-emerald-300">${Number(val || 0).toFixed(1)}</td>
+                        <td class="px-3 py-3 text-right font-mono font-bold text-cyan-300">${floorText}</td>
+                        <td class="py-3 pl-3 pr-4 text-right">
+                            <span class="px-2 py-0.5 rounded border font-mono text-[10px] font-bold ${statusClass}">${status}</span>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function renderLedger() {
+            const filter = document.getElementById('ledgerStatusFilter').value;
+            let wins = 0, losses = 0, netProfit = 0, totalWagered = 0, activeRisk = 0;
+
+            state.ledger.forEach(t => {
+                if (t.status === 'WON') {
+                    wins++;
+                    netProfit += t.wager * (americanToDecimal(t.totalOdds) - 1);
+                    totalWagered += t.wager;
+                } else if (t.status === 'LOST') {
+                    losses++;
+                    netProfit -= t.wager;
+                    totalWagered += t.wager;
+                } else if (t.status === 'ACTIVE') {
+                    activeRisk += t.wager;
+                    totalWagered += t.wager;
+                }
+            });
+
+            const currentRoll = state.bankroll + netProfit;
+            const roi = totalWagered > 0 ? (netProfit / totalWagered) * 100 : 0;
+            const nightlyCap = currentRoll * (state.nightlyRiskPct / 100);
+            const remainingRisk = Math.max(0, nightlyCap - activeRisk);
+
+            document.getElementById('ledgerBankrollVal').textContent = `$${currentRoll.toFixed(2)}`;
+            document.getElementById('ledgerNetProfitVal').textContent = `${netProfit >= 0 ? '+' : '-'}$${Math.abs(netProfit).toFixed(2)}`;
+            document.getElementById('ledgerNetProfitVal').className = `font-mono text-2xl font-extrabold mt-1 ${netProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+            document.getElementById('ledgerRoiVal').textContent = `${roi >= 0 ? '+' : ''}${roi.toFixed(1)}%`;
+            document.getElementById('ledgerRecordVal').textContent = `${wins}-${losses}`;
+            document.getElementById('ledgerWageredVal').textContent = `$${totalWagered.toFixed(2)}`;
+            document.getElementById('nightlyRiskPctLabel').textContent = `${state.nightlyRiskPct}%`;
+            document.getElementById('ledgerTonightAtRiskVal').textContent = `$${activeRisk.toFixed(2)}`;
+            document.getElementById('ledgerRemainingRiskVal').textContent = `$${remainingRisk.toFixed(2)}`;
+
+            const visible = state.ledger.filter(t => {
+                if (filter === 'ALL') return true;
+                if (filter === 'SETTLED') return t.status === 'WON' || t.status === 'LOST';
+                return t.status === filter;
+            });
+
+            const listEl = document.getElementById('ledgerTicketsList');
+            if (!visible.length) {
+                listEl.innerHTML = `<div class="rounded-xl border border-dashed border-slate-800 py-8 text-center text-xs text-slate-500">No tickets in this ledger filter. Log a slip from Tonight's Sim Box Score or add one above.</div>`;
+                return;
+            }
+
+            listEl.innerHTML = visible.map(t => {
+                const badgeClass = t.status === 'WON'
+                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                    : t.status === 'LOST'
+                        ? 'bg-rose-500/20 text-rose-300 border-rose-500/30'
+                        : t.status === 'ACTIVE'
+                            ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/30'
+                            : 'bg-slate-800 text-slate-300 border-slate-700';
+
+                return `
+                    <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                        <div class="space-y-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="px-2 py-0.5 rounded border font-mono text-[10px] font-bold ${badgeClass}">${t.status}</span>
+                                <span class="font-mono text-xs font-extrabold text-white">${t.book} • ${formatAmerican(t.totalOdds)}</span>
+                                <span class="font-mono text-[11px] text-slate-400">Wager: $${Number(t.wager).toFixed(2)} • ${t.createdAt}</span>
+                            </div>
+                            <p class="text-xs text-slate-200">${t.summary}</p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            ${t.structuredLegs && t.structuredLegs.length ? `<button type="button" onclick="analyzeLedgerTicket('${t.id}')" class="px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-[11px] font-bold text-cyan-300">Analyze</button>` : ''}
+                            <button type="button" onclick="setLedgerStatus('${t.id}', 'ACTIVE')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-200">Go Live</button>
+                            <button type="button" onclick="setLedgerStatus('${t.id}', 'WON')" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-[11px] font-bold text-emerald-300">Won</button>
+                            <button type="button" onclick="setLedgerStatus('${t.id}', 'LOST')" class="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-[11px] font-bold text-rose-300">Lost</button>
+                            <button type="button" onclick="deleteLedgerTicket('${t.id}')" class="px-2 py-1 rounded-lg text-slate-500 hover:text-rose-400 font-bold">✕</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function setLedgerStatus(id, status) {
+            const t = state.ledger.find(x => x.id === id);
+            if (!t) return;
+            t.status = status;
+            saveLedger();
+            renderLedger();
+        }
+
+        function deleteLedgerTicket(id) {
+            state.ledger = state.ledger.filter(x => x.id !== id);
+            saveLedger();
+            renderLedger();
+        }
+
+        function analyzeLedgerTicket(id) {
+            const t = state.ledger.find(x => x.id === id);
+            if (!t || !t.structuredLegs) return;
+            state.betslip = JSON.parse(JSON.stringify(t.structuredLegs));
+            state.customSgpOdds = {};
+            document.getElementById('profitBoostSelect').value = String(t.boostPct || 0);
+            document.getElementById('wagerInput').value = String(t.wager || 10);
+            if (state.betslip[0]) state.selectedGameId = state.betslip[0].gameId;
+            switchMainTab('sim');
+            populateMatchupSelect();
+            renderGamesOfTheDay();
+            renderActiveMatchupBoxScore();
+            renderBetslip();
+            document.getElementById('ticketSlipPanel').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        // =========================================================================
+        // 8. LIVE ./nba_snapshot.json LOADER
+        // =========================================================================
+        function saveLedger() {
+            try {
+                localStorage.setItem(STORAGE.LEDGER, JSON.stringify(state.ledger));
+                localStorage.setItem(STORAGE.BANKROLL, String(state.bankroll));
+            } catch (e) {}
+        }
+
+        function loadStoredUserPrefs() {
+            try {
+                const br = localStorage.getItem(STORAGE.BANKROLL);
+                if (br !== null && !isNaN(parseFloat(br))) state.bankroll = parseFloat(br);
+                const led = localStorage.getItem(STORAGE.LEDGER);
+                if (led) state.ledger = JSON.parse(led);
+            } catch (e) {}
+        }
+
+        async function loadLiveSnapshot() {
+            const alertBanner = document.getElementById('snapshotAlertBanner');
+            try {
+                const resp = await fetch(`./nba_snapshot.json?ts=${Date.now()}`, { cache: 'no-store' });
+                if (!resp.ok) throw new Error(`HTTP ${resp.status} — run python3 sync_nba.py in sophia-nba-v3`);
+                const snap = await resp.json();
+
+                if (!snap || !Array.isArray(snap.games) || !Array.isArray(snap.players) || snap.players.length < 300) {
+                    throw new Error('Snapshot JSON is incomplete or empty.');
+                }
+
+                state.snapshotMeta = snap;
+                const built = buildGamesFromSnapshot(snap);
+                state.gamesData = built.games;
+                state.allLeaguePlayers = built.allLeaguePlayers;
+
+                if (!state.gamesData.some(g => g.id === state.selectedGameId) && state.gamesData.length) {
+                    state.selectedGameId = state.gamesData[0].id;
+                }
+
+                const syncTime = new Date(snap.synced_at_et).toLocaleTimeString('en-US', {
+                    timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit'
+                }) + ' ET';
+
+                document.getElementById('headerDataBadge').innerHTML =
+                    `SNAPSHOT: <span class="text-emerald-400">${snap.season} (${snap.players.length} PLAYERS)</span>`;
+                document.getElementById('headerSlateLabel').textContent =
+                    `SLATE: ${snap.slate_date_et} • ${snap.games.length} GAMES • SYNCED ${syncTime}`;
+                const gotdHeadingEl = document.getElementById('gotdSimHeading'); if (gotdHeadingEl) gotdHeadingEl.innerHTML =
+                    `<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Games of the Day — ${snap.slate_date_et} (${snap.games.length} Games)`;
+                const gotdMetaEl = document.getElementById('gotdSyncMeta'); if (gotdMetaEl) gotdMetaEl.textContent =
+                    `Live Snapshot • Synced ${syncTime}`;
+                document.getElementById('activeSlateBadge').textContent =
+                    `SYNCED ${syncTime}`;
+                document.getElementById('syncStatusNote').textContent =
+                    `Loaded ./nba_snapshot.json (${snap.teams.length} teams, ${snap.players.length} players, ${snap.games.length} games)`;
+
+                alertBanner.classList.add('hidden');
+                populateMatchupSelect();
+                populateLookupTeams();
+                renderAll();
+            } catch (err) {
+                alertBanner.classList.remove('hidden');
+                alertBanner.textContent = `SNAPSHOT WARNING: ${err.message}. Run "python3 sync_nba.py" in Terminal and click Reload Snapshot.`;
+                document.getElementById('headerDataBadge').innerHTML =
+                    `SNAPSHOT: <span class="text-rose-400">NOT LOADED</span>`;
+            }
+        }
+
+        // =========================================================================
+        // 9. EVENT LISTENERS & TAB SWITCHING
+        // =========================================================================
+        function switchMainTab(tab) {
+            state.activeTab = tab;
+            document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+            const panel = document.getElementById(`tab-${tab}`);
+            if (panel) panel.classList.remove('hidden');
+
+            document.querySelectorAll('.main-tab-btn').forEach(btn => {
+                btn.className = btn.dataset.tab === tab
+                    ? 'main-tab-btn whitespace-nowrap py-3 text-xs font-bold uppercase tracking-wider border-b-2 border-emerald-400 text-emerald-400 transition'
+                    : 'main-tab-btn whitespace-nowrap py-3 text-xs font-bold uppercase tracking-wider border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition';
+            });
+        }
+
+        function renderAll() {
+            renderGamesOfTheDay();
+            renderActiveMatchupBoxScore();
+            renderBetslip();
+            renderQuickPlay();
+            renderPlayerLookup();
+            renderLeagueLeaders();
+            renderLedger();
+        }
+
+        document.querySelectorAll('.main-tab-btn').forEach(btn => {
+            btn.addEventListener('click', () => switchMainTab(btn.dataset.tab));
+        });
+
+        document.getElementById('reloadSnapshotBtn').addEventListener('click', () => loadLiveSnapshot());
+        document.getElementById('matchupFilter').addEventListener('change', e => selectActiveGame(e.target.value, false));
+
+        document.getElementById('hitRateSlider').addEventListener('input', e => {
+            state.hitFloor = Number(e.target.value);
+            document.getElementById('sliderValueLabel').textContent = `${state.hitFloor}%`;
+            document.getElementById('inlineRateNote').innerHTML = `Showing integer floors hitting &ge; <span class="text-emerald-400 font-semibold">${state.hitFloor}%</span> in 10,000 sims`;
+            renderActiveMatchupBoxScore();
+        });
+
+        document.getElementById('quick75Btn').addEventListener('click', () => {
+            state.hitFloor = 75;
+            document.getElementById('hitRateSlider').value = 75;
+            document.getElementById('sliderValueLabel').textContent = '75%';
+            document.getElementById('inlineRateNote').innerHTML = `Showing integer floors hitting &ge; <span class="text-emerald-400 font-semibold">75%</span> in 10,000 sims`;
+            renderActiveMatchupBoxScore();
+        });
+
+        document.querySelectorAll('.subview-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.subview = btn.dataset.subview;
+                document.querySelectorAll('.subview-btn').forEach(b => {
+                    b.className = b.dataset.subview === state.subview
+                        ? 'subview-btn px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-500/20 text-emerald-300 transition'
+                        : 'subview-btn px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-400 hover:text-slate-200 transition';
+                });
+                renderActiveMatchupBoxScore();
+            });
+        });
+
+        document.getElementById('rosterDepthBtn').addEventListener('click', () => {
+            state.rosterDepth = state.rosterDepth === 'active' ? 'all' : 'active';
+            document.getElementById('rosterDepthBtn').textContent = state.rosterDepth === 'active' ? 'Depth: Active Rotation' : 'Depth: Full Roster';
+            renderActiveMatchupBoxScore();
+        });
+
+        document.getElementById('customLineInput').addEventListener('input', updateInspectorUi);
+        document.getElementById('bookOddsInput').addEventListener('input', updateInspectorUi);
+        document.getElementById('toggleBookOddsSignBtn').addEventListener('click', () => {
+            const inp = document.getElementById('bookOddsInput');
+            inp.value = formatAmerican(-parseAmerican(inp.value));
+            updateInspectorUi();
+        });
+
+        document.getElementById('addLegToSlipBtn').addEventListener('click', () => {
+            if (state.inspected) addLegToSlip({ ...state.inspected });
+        });
+
+        document.getElementById('clearSlipBtn').addEventListener('click', () => {
+            state.betslip = [];
+            state.customSgpOdds = {};
+            renderBetslip();
+        });
+
+        document.getElementById('profitBoostSelect').addEventListener('change', renderBetslip);
+        document.getElementById('wagerInput').addEventListener('input', renderBetslip);
+
+        function logCurrentSlipToLedger(status) {
+            if (!state.betslip.length) return;
+            const boostPct = parseFloat(document.getElementById('profitBoostSelect').value) || 0;
+            const wager = Math.max(1, parseFloat(document.getElementById('wagerInput').value) || 10);
+            const ticket = evaluateWholeTicketAndFlags(state.betslip, boostPct);
+            if (!ticket) return;
+
+            state.ledger.unshift({
+                id: 'TKT_' + Date.now(),
+                book: 'FanDuel',
+                summary: ticket.evalLegs.map(l => `${l.playerName} ${l.line}+ ${STAT_LABELS[l.statKey]}`).join(', '),
+                wager,
+                totalOdds: ticket.totalBookOdds,
+                boostPct,
+                status,
+                createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                structuredLegs: JSON.parse(JSON.stringify(state.betslip))
+            });
+            saveLedger();
+            renderLedger();
+            const fb = document.getElementById('lockLedgerFeedback');
+            fb.classList.remove('hidden');
+            fb.textContent = `${status === 'ACTIVE' ? 'Logged live bet' : 'Saved to watchlist'} ($${wager.toFixed(2)} @ ${formatAmerican(ticket.totalBookOdds)}) in Bankroll & Ledger.`;
+        }
+
+        document.getElementById('saveSlipWatchlistBtn').addEventListener('click', () => logCurrentSlipToLedger('WATCHLIST'));
+        document.getElementById('lockSlipToLedgerBtn').addEventListener('click', () => logCurrentSlipToLedger('ACTIVE'));
+
+        document.querySelectorAll('.qp-scope-pill').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.qpScope = btn.dataset.qpScope;
+                document.querySelectorAll('.qp-scope-pill').forEach(b => {
+                    b.className = b.dataset.qpScope === state.qpScope
+                        ? 'qp-scope-pill px-3 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-500/20 text-emerald-300 transition'
+                        : 'qp-scope-pill px-3 py-1.5 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white transition';
+                });
+                renderQuickPlay();
+            });
+        });
+
+        document.querySelectorAll('.qp-cat-pill').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.qpCategory = btn.dataset.qpCat;
+                document.querySelectorAll('.qp-cat-pill').forEach(b => {
+                    b.className = b.dataset.qpCat === state.qpCategory
+                        ? 'qp-cat-pill px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-500/20 text-emerald-300 transition'
+                        : 'qp-cat-pill px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white transition';
+                });
+                renderQuickPlay();
+            });
+        });
+
+        document.querySelectorAll('.qp-odds-pill').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.qpOddsFilter = btn.dataset.qpOdds;
+                document.querySelectorAll('.qp-odds-pill').forEach(b => {
+                    b.className = b.dataset.qpOdds === state.qpOddsFilter
+                        ? 'qp-odds-pill px-2.5 py-1 rounded-lg text-[11px] font-bold bg-cyan-500/20 text-cyan-300 transition'
+                        : 'qp-odds-pill px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white transition';
+                });
+                renderQuickPlay();
+            });
+        });
+
+        document.querySelectorAll('.qp-sort-pill').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.qpSort = btn.dataset.qpSort;
+                document.querySelectorAll('.qp-sort-pill').forEach(b => {
+                    b.className = b.dataset.qpSort === state.qpSort
+                        ? 'qp-sort-pill px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-cyan-500/20 text-cyan-300 transition'
+                        : 'qp-sort-pill px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white transition';
+                });
+                renderQuickPlay();
+            });
+        });
+
+        document.getElementById('playerSearchInput').addEventListener('input', renderPlayerLookup);
+        document.getElementById('lookupTeamFilter').addEventListener('change', renderPlayerLookup);
+        document.getElementById('lookupTrendFilter').addEventListener('change', renderPlayerLookup);
+
+        document.querySelectorAll('.leader-cat-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.leaderCat = btn.dataset.cat;
+                document.querySelectorAll('.leader-cat-btn').forEach(b => {
+                    b.className = b.dataset.cat === state.leaderCat
+                        ? 'leader-cat-btn px-3 py-1.5 rounded-xl bg-emerald-500 text-xs font-extrabold text-slate-950'
+                        : 'leader-cat-btn px-3 py-1.5 rounded-xl bg-slate-800 text-xs font-bold text-slate-300 hover:text-white';
+                });
+                renderLeagueLeaders();
+            });
+        });
+
+        document.getElementById('setStartingBankrollBtn').addEventListener('click', () => {
+            const val = parseFloat(document.getElementById('startingBankrollInput').value);
+            if (!isNaN(val) && val >= 0) {
+                state.bankroll = val;
+                saveLedger();
+                renderLedger();
+            }
+        });
+
+        document.getElementById('nightlyRiskSlider').addEventListener('input', e => {
+            state.nightlyRiskPct = Number(e.target.value);
+            renderLedger();
+        });
+
+        document.getElementById('ledgerStatusFilter').addEventListener('change', renderLedger);
+
+        document.getElementById('toggleLedgerOddsSignBtn').addEventListener('click', () => {
+            const inp = document.getElementById('ledgerOddsInput');
+            inp.value = formatAmerican(-parseAmerican(inp.value));
+        });
+
+        document.getElementById('ledgerAddForm').addEventListener('submit', e => {
+            e.preventDefault();
+            const book = document.getElementById('ledgerBookInput').value.trim() || 'FanDuel';
+            const summary = document.getElementById('ledgerLegsInput').value.trim();
+            const wager = Math.max(1, parseFloat(document.getElementById('ledgerWagerInput').value) || 10);
+            const totalOdds = parseAmerican(document.getElementById('ledgerOddsInput').value);
+            const boostPct = parseFloat(document.getElementById('ledgerBoostInput').value) || 0;
+            const status = document.getElementById('ledgerStatusInput').value;
+            if (!summary) return;
+
+            state.ledger.unshift({
+                id: 'TKT_' + Date.now(),
+                book, summary, wager, totalOdds, boostPct, status,
+                createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            });
+            document.getElementById('ledgerLegsInput').value = '';
+            saveLedger();
+            renderLedger();
+        });
+
+        document.getElementById('exportLedgerJsonBtn').addEventListener('click', () => {
+            const blob = new Blob([JSON.stringify({ bankroll: state.bankroll, ledger: state.ledger }, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'sophia-nba-ledger.json';
+            a.click();
+            URL.revokeObjectURL(url);
+        });
+
+        document.getElementById('importLedgerFileInput').addEventListener('change', e => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = ev => {
+                try {
+                    const data = JSON.parse(ev.target.result);
+                    if (typeof data.bankroll === 'number') state.bankroll = data.bankroll;
+                    if (Array.isArray(data.ledger)) state.ledger = data.ledger;
+                    saveLedger();
+                    renderLedger();
+                    document.getElementById('ledgerSyncStatus').textContent = 'Imported ledger JSON successfully.';
+                } catch (err) {
+                    document.getElementById('ledgerSyncStatus').textContent = 'Invalid ledger JSON file.';
+                }
+                e.target.value = '';
+            };
+            reader.readAsText(file);
+        });
+
+        document.getElementById('clearFreshLedgerBtn').addEventListener('click', e => {
+            const btn = e.currentTarget;
+            if (!state.resetConfirmArmed) {
+                state.resetConfirmArmed = true;
+                btn.textContent = 'Confirm Reset $0?';
+                setTimeout(() => {
+                    state.resetConfirmArmed = false;
+                    btn.textContent = 'Reset $0';
+                }, 4000);
+                return;
+            }
+            state.resetConfirmArmed = false;
+            btn.textContent = 'Reset $0';
+            state.ledger = [];
+            state.bankroll = 0;
+            saveLedger();
+            renderLedger();
+        });
+
+        document.getElementById('resetBtn').addEventListener('click', () => {
+            state.hitFloor = 75;
+            state.subview = 'hit';
+            state.rosterDepth = 'active';
+            state.qpScope = 'all';
+            state.qpCategory = 'all';
+            state.qpOddsFilter = 'all';
+            document.getElementById('hitRateSlider').value = 75;
+            document.getElementById('sliderValueLabel').textContent = '75%';
+            document.getElementById('rosterDepthBtn').textContent = 'Depth: Active Rotation';
+            renderAll();
+        });
+
+        window.addEventListener('DOMContentLoaded', () => {
+            loadStoredUserPrefs();
+            loadLiveSnapshot();
+        });
+    </script>
+</body>
+</html>
