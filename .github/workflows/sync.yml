@@ -1,0 +1,30 @@
+name: Auto Sync NBA Snapshot
+
+on:
+  schedule:
+    - cron: '0 14 * * *'   # ~9:00 AM EST
+    - cron: '0 22 * * *'   # ~5:00 PM EST
+  workflow_dispatch:       # Lets you hit "Run workflow" manually anytime
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run sync_nba.py
+        run: |
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+          python sync_nba.py
+      - name: Commit updated snapshot
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add nba_snapshot.json
+          git diff --cached --quiet || git commit -m "Auto sync nba_snapshot.json"
+          git push
