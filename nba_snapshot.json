@@ -2,7 +2,7 @@
   "season": "2026-27",
   "espn_season_year": 2027,
   "slate_date_et": "2026-12-30",
-  "synced_at_et": "2026-12-30T09:46:50.320679-05:00",
+  "synced_at_et": "2026-12-30T18:32:58.092034-05:00",
   "teams": [
     {
       "id": "1",
@@ -632,8 +632,8 @@
       "team_id": "2",
       "team_abbr": "BOS",
       "position": "G",
-      "status": "GTD",
-      "injury_detail": "Day-To-Day",
+      "status": "OUT",
+      "injury_detail": "Out",
       "stats": {
         "gp": 4,
         "min": 6.5,
@@ -651,9 +651,7 @@
         "tov": 1.0,
         "stl": 0.3,
         "blk": 0.0
-      },
-      "vs_opp": null,
-      "vs_opp_abbr": "CHI"
+      }
     },
     {
       "id": "5142621",
@@ -3185,8 +3183,8 @@
       "team_id": "6",
       "team_abbr": "DAL",
       "position": "F",
-      "status": "ACT",
-      "injury_detail": "",
+      "status": "GTD",
+      "injury_detail": "Day-To-Day",
       "stats": {
         "gp": 30,
         "min": 35.4,
@@ -3825,8 +3823,8 @@
       "team_id": "7",
       "team_abbr": "DEN",
       "position": "F",
-      "status": "GTD",
-      "injury_detail": "Day-To-Day",
+      "status": "OUT",
+      "injury_detail": "Out",
       "stats": {
         "gp": 24,
         "min": 27.8,
@@ -4014,8 +4012,8 @@
       "team_id": "8",
       "team_abbr": "DET",
       "position": "C",
-      "status": "OUT",
-      "injury_detail": "Out",
+      "status": "ACT",
+      "injury_detail": "",
       "stats": {
         "gp": 3,
         "min": 18.7,
@@ -4033,7 +4031,9 @@
         "tov": 1.3,
         "stl": 0.7,
         "blk": 1.0
-      }
+      },
+      "vs_opp": null,
+      "vs_opp_abbr": "NO"
     },
     {
       "id": "2596112",
@@ -4302,8 +4302,8 @@
       "team_id": "8",
       "team_abbr": "DET",
       "position": "C",
-      "status": "ACT",
-      "injury_detail": "",
+      "status": "GTD",
+      "injury_detail": "Day-To-Day",
       "stats": {
         "gp": 1,
         "min": 7.0,
@@ -4777,8 +4777,8 @@
       "team_id": "9",
       "team_abbr": "GS",
       "position": "G",
-      "status": "ACT",
-      "injury_detail": "",
+      "status": "GTD",
+      "injury_detail": "Day-To-Day",
       "stats": {
         "gp": 30,
         "min": 14.7,
@@ -5067,8 +5067,8 @@
       "team_id": "10",
       "team_abbr": "HOU",
       "position": "F",
-      "status": "ACT",
-      "injury_detail": "",
+      "status": "OUT",
+      "injury_detail": "Out",
       "stats": {
         "gp": 32,
         "min": 33.2,
@@ -5086,9 +5086,7 @@
         "tov": 2.5,
         "stl": 0.6,
         "blk": 0.7
-      },
-      "vs_opp": null,
-      "vs_opp_abbr": "GS"
+      }
     },
     {
       "id": "4433192",
@@ -5125,8 +5123,8 @@
       "team_id": "10",
       "team_abbr": "HOU",
       "position": "F",
-      "status": "ACT",
-      "injury_detail": "",
+      "status": "GTD",
+      "injury_detail": "Day-To-Day",
       "stats": {
         "gp": 1,
         "min": 3.0,
@@ -5154,8 +5152,8 @@
       "team_id": "10",
       "team_abbr": "HOU",
       "position": "C",
-      "status": "ACT",
-      "injury_detail": "",
+      "status": "GTD",
+      "injury_detail": "Day-To-Day",
       "stats": {
         "gp": 29,
         "min": 33.5,
@@ -5386,8 +5384,8 @@
       "team_id": "10",
       "team_abbr": "HOU",
       "position": "G",
-      "status": "ACT",
-      "injury_detail": "",
+      "status": "OUT",
+      "injury_detail": "Out",
       "stats": {
         "gp": 27,
         "min": 29.4,
@@ -5405,9 +5403,7 @@
         "tov": 1.1,
         "stl": 1.4,
         "blk": 0.4
-      },
-      "vs_opp": null,
-      "vs_opp_abbr": "GS"
+      }
     },
     {
       "id": "4431752",
@@ -6136,8 +6132,8 @@
       "team_id": "12",
       "team_abbr": "LAC",
       "position": "F",
-      "status": "ACT",
-      "injury_detail": "",
+      "status": "GTD",
+      "injury_detail": "Day-To-Day",
       "stats": {
         "gp": 26,
         "min": 12.7,
@@ -6317,8 +6313,8 @@
       "team_id": "12",
       "team_abbr": "LAC",
       "position": "G",
-      "status": "ACT",
-      "injury_detail": "",
+      "status": "GTD",
+      "injury_detail": "Day-To-Day",
       "stats": {
         "gp": 31,
         "min": 21.8,
@@ -7127,8 +7123,8 @@
       "team_id": "29",
       "team_abbr": "MEM",
       "position": "F",
-      "status": "OUT",
-      "injury_detail": "Out",
+      "status": "GTD",
+      "injury_detail": "Day-To-Day",
       "stats": {
         "gp": 29,
         "min": 20.1,
@@ -8037,8 +8033,8 @@
       "team_id": "15",
       "team_abbr": "MIL",
       "position": "F",
-      "status": "GTD",
-      "injury_detail": "Day-To-Day",
+      "status": "OUT",
+      "injury_detail": "Out",
       "stats": {
         "gp": 26,
         "min": 27.7,
@@ -8145,8 +8141,8 @@
       "team_id": "15",
       "team_abbr": "MIL",
       "position": "G",
-      "status": "GTD",
-      "injury_detail": "Day-To-Day",
+      "status": "OUT",
+      "injury_detail": "Out",
       "stats": {
         "gp": 31,
         "min": 26.2,
@@ -8361,8 +8357,8 @@
       "team_id": "16",
       "team_abbr": "MIN",
       "position": "G",
-      "status": "GTD",
-      "injury_detail": "Day-To-Day",
+      "status": "OUT",
+      "injury_detail": "Out",
       "stats": {
         "gp": 17,
         "min": 14.2,
@@ -8739,8 +8735,8 @@
       "team_id": "3",
       "team_abbr": "NO",
       "position": "F",
-      "status": "GTD",
-      "injury_detail": "Day-To-Day",
+      "status": "OUT",
+      "injury_detail": "Out",
       "stats": {
         "gp": 34,
         "min": 28.4,
@@ -8758,9 +8754,7 @@
         "tov": 0.8,
         "stl": 1.0,
         "blk": 0.3
-      },
-      "vs_opp": null,
-      "vs_opp_abbr": "DET"
+      }
     },
     {
       "id": "4712862",
@@ -9116,8 +9110,8 @@
       "team_id": "3",
       "team_abbr": "NO",
       "position": "F",
-      "status": "ACT",
-      "injury_detail": "",
+      "status": "OUT",
+      "injury_detail": "Out",
       "stats": {
         "gp": 22,
         "min": 33.9,
@@ -9135,9 +9129,7 @@
         "tov": 2.2,
         "stl": 1.1,
         "blk": 0.3
-      },
-      "vs_opp": null,
-      "vs_opp_abbr": "DET"
+      }
     },
     {
       "id": "4869780",
@@ -9663,8 +9655,8 @@
       "team_id": "18",
       "team_abbr": "NY",
       "position": "G",
-      "status": "GTD",
-      "injury_detail": "Day-To-Day",
+      "status": "ACT",
+      "injury_detail": "",
       "stats": {
         "gp": 28,
         "min": 28.2,
@@ -10174,8 +10166,8 @@
       "team_id": "25",
       "team_abbr": "OKC",
       "position": "F",
-      "status": "OUT",
-      "injury_detail": "Out",
+      "status": "ACT",
+      "injury_detail": "",
       "stats": {
         "gp": 12,
         "min": 17.3,
@@ -10756,8 +10748,8 @@
       "team_id": "20",
       "team_abbr": "PHI",
       "position": "G",
-      "status": "GTD",
-      "injury_detail": "Day-To-Day",
+      "status": "ACT",
+      "injury_detail": "",
       "stats": {
         "gp": 21,
         "min": 32.3,
@@ -10872,8 +10864,8 @@
       "team_id": "20",
       "team_abbr": "PHI",
       "position": "C",
-      "status": "ACT",
-      "injury_detail": "",
+      "status": "OUT",
+      "injury_detail": "Out",
       "stats": {
         "gp": 23,
         "min": 31.7,
@@ -10891,9 +10883,7 @@
         "tov": 2.7,
         "stl": 1.0,
         "blk": 1.0
-      },
-      "vs_opp": null,
-      "vs_opp_abbr": "PHX"
+      }
     },
     {
       "id": "3904625",
@@ -10957,8 +10947,8 @@
       "team_id": "20",
       "team_abbr": "PHI",
       "position": "F",
-      "status": "ACT",
-      "injury_detail": "",
+      "status": "OUT",
+      "injury_detail": "Out",
       "stats": {
         "gp": 25,
         "min": 32.5,
@@ -10976,9 +10966,7 @@
         "tov": 2.4,
         "stl": 1.1,
         "blk": 0.5
-      },
-      "vs_opp": null,
-      "vs_opp_abbr": "PHX"
+      }
     },
     {
       "id": "4433144",
@@ -12119,8 +12107,8 @@
       "team_id": "22",
       "team_abbr": "POR",
       "position": "G",
-      "status": "ACT",
-      "injury_detail": "",
+      "status": "GTD",
+      "injury_detail": "Day-To-Day",
       "stats": {
         "gp": 11,
         "min": 10.3,
@@ -13170,8 +13158,8 @@
       "team_id": "28",
       "team_abbr": "TOR",
       "position": "C",
-      "status": "GTD",
-      "injury_detail": "Day-To-Day",
+      "status": "ACT",
+      "injury_detail": "",
       "stats": {
         "gp": 9,
         "min": 9.8,
@@ -13456,8 +13444,8 @@
       "team_id": "28",
       "team_abbr": "TOR",
       "position": "G",
-      "status": "GTD",
-      "injury_detail": "Day-To-Day",
+      "status": "OUT",
+      "injury_detail": "Out",
       "stats": {
         "gp": 29,
         "min": 32.1,
@@ -13475,9 +13463,7 @@
         "tov": 1.7,
         "stl": 0.9,
         "blk": 0.0
-      },
-      "vs_opp": null,
-      "vs_opp_abbr": "WSH"
+      }
     },
     {
       "id": "4432241",
@@ -13773,8 +13759,8 @@
       "team_id": "26",
       "team_abbr": "UTAH",
       "position": "C",
-      "status": "ACT",
-      "injury_detail": "",
+      "status": "GTD",
+      "injury_detail": "Day-To-Day",
       "stats": {
         "gp": 29,
         "min": 23.4,
@@ -14231,8 +14217,8 @@
       "team_id": "27",
       "team_abbr": "WSH",
       "position": "F",
-      "status": "GTD",
-      "injury_detail": "Day-To-Day",
+      "status": "OUT",
+      "injury_detail": "Out",
       "stats": {
         "gp": 31,
         "min": 33.7,
@@ -14250,9 +14236,7 @@
         "tov": 2.8,
         "stl": 1.0,
         "blk": 1.2
-      },
-      "vs_opp": null,
-      "vs_opp_abbr": "TOR"
+      }
     },
     {
       "id": "2581184",
@@ -14289,8 +14273,8 @@
       "team_id": "27",
       "team_abbr": "WSH",
       "position": "PF",
-      "status": "GTD",
-      "injury_detail": "Day-To-Day",
+      "status": "OUT",
+      "injury_detail": "Out",
       "stats": {
         "gp": 24,
         "min": 25.8,
@@ -14308,9 +14292,7 @@
         "tov": 2.6,
         "stl": 0.9,
         "blk": 0.7
-      },
-      "vs_opp": null,
-      "vs_opp_abbr": "TOR"
+      }
     },
     {
       "id": "5238230",
@@ -14424,8 +14406,8 @@
       "team_id": "27",
       "team_abbr": "WSH",
       "position": "F",
-      "status": "ACT",
-      "injury_detail": "",
+      "status": "GTD",
+      "injury_detail": "Day-To-Day",
       "stats": {
         "gp": 5,
         "min": 2.0,
@@ -14472,8 +14454,8 @@
       "team_id": "27",
       "team_abbr": "WSH",
       "position": "G",
-      "status": "GTD",
-      "injury_detail": "Day-To-Day",
+      "status": "OUT",
+      "injury_detail": "Out",
       "stats": {
         "gp": 30,
         "min": 14.5,
@@ -14491,9 +14473,7 @@
         "tov": 0.5,
         "stl": 0.5,
         "blk": 0.2
-      },
-      "vs_opp": null,
-      "vs_opp_abbr": "TOR"
+      }
     },
     {
       "id": "5160992",
