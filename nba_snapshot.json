@@ -2,7 +2,7 @@
   "season": "2026-27",
   "espn_season_year": 2027,
   "slate_date_et": "2026-12-31",
-  "synced_at_et": "2026-12-31T09:47:25.936995-05:00",
+  "synced_at_et": "2026-12-31T17:25:39.998731-05:00",
   "teams": [
     {
       "id": "1",
@@ -469,8 +469,8 @@
       "team_id": "1",
       "team_abbr": "ATL",
       "position": "C",
-      "status": "ACT",
-      "injury_detail": "",
+      "status": "OUT",
+      "injury_detail": "Out",
       "stats": {
         "gp": 19,
         "min": 15.9,
@@ -488,9 +488,7 @@
         "tov": 0.9,
         "stl": 0.4,
         "blk": 0.5
-      },
-      "vs_opp": null,
-      "vs_opp_abbr": "MIL"
+      }
     },
     {
       "id": "2490149",
@@ -2118,8 +2116,8 @@
       "team_id": "30",
       "team_abbr": "CHA",
       "position": "F",
-      "status": "ACT",
-      "injury_detail": "",
+      "status": "GTD",
+      "injury_detail": "Day-To-Day",
       "stats": {
         "gp": 19,
         "min": 21.3,
@@ -2147,8 +2145,8 @@
       "team_id": "4",
       "team_abbr": "CHI",
       "position": "F",
-      "status": "ACT",
-      "injury_detail": "",
+      "status": "GTD",
+      "injury_detail": "Day-To-Day",
       "stats": {
         "gp": 5,
         "min": 9.6,
@@ -4844,8 +4842,8 @@
       "team_id": "9",
       "team_abbr": "GS",
       "position": "G",
-      "status": "GTD",
-      "injury_detail": "Day-To-Day",
+      "status": "OUT",
+      "injury_detail": "Out",
       "stats": {
         "gp": 32,
         "min": 33.3,
@@ -6004,8 +6002,8 @@
       "team_id": "12",
       "team_abbr": "LAC",
       "position": "G",
-      "status": "OUT",
-      "injury_detail": "Out",
+      "status": "ACT",
+      "injury_detail": "",
       "stats": {
         "gp": 28,
         "min": 31.4,
@@ -6023,7 +6021,9 @@
         "tov": 3.7,
         "stl": 0.8,
         "blk": 0.2
-      }
+      },
+      "vs_opp": null,
+      "vs_opp_abbr": "CLE"
     },
     {
       "id": "3064290",
@@ -6176,8 +6176,8 @@
       "team_id": "12",
       "team_abbr": "LAC",
       "position": "F",
-      "status": "GTD",
-      "injury_detail": "Day-To-Day",
+      "status": "OUT",
+      "injury_detail": "Out",
       "stats": {
         "gp": 26,
         "min": 12.7,
@@ -6195,9 +6195,7 @@
         "tov": 1.0,
         "stl": 0.4,
         "blk": 0.7
-      },
-      "vs_opp": null,
-      "vs_opp_abbr": "CLE"
+      }
     },
     {
       "id": "4396818",
@@ -6369,8 +6367,8 @@
       "team_id": "12",
       "team_abbr": "LAC",
       "position": "G",
-      "status": "GTD",
-      "injury_detail": "Day-To-Day",
+      "status": "ACT",
+      "injury_detail": "",
       "stats": {
         "gp": 31,
         "min": 21.8,
@@ -6398,8 +6396,8 @@
       "team_id": "13",
       "team_abbr": "LAL",
       "position": "G",
-      "status": "GTD",
-      "injury_detail": "Day-To-Day",
+      "status": "ACT",
+      "injury_detail": "",
       "stats": {
         "gp": 11,
         "min": 6.5,
@@ -6601,8 +6599,8 @@
       "team_id": "13",
       "team_abbr": "LAL",
       "position": "C",
-      "status": "ACT",
-      "injury_detail": "",
+      "status": "GTD",
+      "injury_detail": "Day-To-Day",
       "stats": {
         "gp": 32,
         "min": 31.8,
@@ -6717,8 +6715,8 @@
       "team_id": "13",
       "team_abbr": "LAL",
       "position": "G",
-      "status": "ACT",
-      "injury_detail": "",
+      "status": "GTD",
+      "injury_detail": "Day-To-Day",
       "stats": {
         "gp": 2,
         "min": 3.5,
@@ -7657,8 +7655,8 @@
       "team_id": "14",
       "team_abbr": "MIA",
       "position": "G",
-      "status": "ACT",
-      "injury_detail": "",
+      "status": "GTD",
+      "injury_detail": "Day-To-Day",
       "stats": {
         "gp": 18,
         "min": 14.0,
@@ -9058,8 +9056,8 @@
       "team_id": "3",
       "team_abbr": "NO",
       "position": "F",
-      "status": "ACT",
-      "injury_detail": "",
+      "status": "GTD",
+      "injury_detail": "Day-To-Day",
       "stats": {
         "gp": 33,
         "min": 23.3,
@@ -9406,8 +9404,8 @@
       "team_id": "3",
       "team_abbr": "NO",
       "position": "F",
-      "status": "ACT",
-      "injury_detail": "",
+      "status": "OUT",
+      "injury_detail": "Out",
       "stats": {
         "gp": 31,
         "min": 33.6,
@@ -9425,9 +9423,7 @@
         "tov": 2.4,
         "stl": 1.5,
         "blk": 0.8
-      },
-      "vs_opp": null,
-      "vs_opp_abbr": "LAL"
+      }
     },
     {
       "id": "4683730",
@@ -9493,8 +9489,8 @@
       "team_id": "18",
       "team_abbr": "NY",
       "position": "F",
-      "status": "ACT",
-      "injury_detail": "",
+      "status": "OUT",
+      "injury_detail": "Out",
       "stats": {
         "gp": 27,
         "min": 33.5,
@@ -9512,9 +9508,7 @@
         "tov": 1.8,
         "stl": 1.1,
         "blk": 0.9
-      },
-      "vs_opp": null,
-      "vs_opp_abbr": "PHX"
+      }
     },
     {
       "id": "3147657",
@@ -9551,8 +9545,8 @@
       "team_id": "18",
       "team_abbr": "NY",
       "position": "G",
-      "status": "ACT",
-      "injury_detail": "",
+      "status": "GTD",
+      "injury_detail": "Day-To-Day",
       "stats": {
         "gp": 32,
         "min": 35.6,
@@ -9837,8 +9831,8 @@
       "team_id": "18",
       "team_abbr": "NY",
       "position": "G",
-      "status": "ACT",
-      "injury_detail": "",
+      "status": "OUT",
+      "injury_detail": "Out",
       "stats": {
         "gp": 29,
         "min": 28.1,
@@ -9856,9 +9850,7 @@
         "tov": 0.9,
         "stl": 0.7,
         "blk": 0.1
-      },
-      "vs_opp": null,
-      "vs_opp_abbr": "PHX"
+      }
     },
     {
       "id": "3136195",
@@ -12452,8 +12444,8 @@
       "team_id": "23",
       "team_abbr": "SAC",
       "position": "F",
-      "status": "GTD",
-      "injury_detail": "Day-To-Day",
+      "status": "OUT",
+      "injury_detail": "Out",
       "stats": {
         "gp": 29,
         "min": 33.8,
@@ -12471,9 +12463,7 @@
         "tov": 1.6,
         "stl": 0.6,
         "blk": 0.2
-      },
-      "vs_opp": null,
-      "vs_opp_abbr": "BKN"
+      }
     },
     {
       "id": "4917149",
@@ -12597,8 +12587,8 @@
       "team_id": "23",
       "team_abbr": "SAC",
       "position": "F",
-      "status": "OUT",
-      "injury_detail": "Out",
+      "status": "ACT",
+      "injury_detail": "",
       "stats": {
         "gp": 17,
         "min": 30.6,
@@ -12616,7 +12606,9 @@
         "tov": 1.2,
         "stl": 0.9,
         "blk": 0.6
-      }
+      },
+      "vs_opp": null,
+      "vs_opp_abbr": "BKN"
     },
     {
       "id": "4709131",
@@ -13653,8 +13645,8 @@
       "team_id": "28",
       "team_abbr": "TOR",
       "position": "C",
-      "status": "ACT",
-      "injury_detail": "",
+      "status": "GTD",
+      "injury_detail": "Day-To-Day",
       "stats": {
         "gp": 28,
         "min": 26.1,
@@ -14004,8 +13996,8 @@
       "team_id": "26",
       "team_abbr": "UTAH",
       "position": "G",
-      "status": "ACT",
-      "injury_detail": "",
+      "status": "GTD",
+      "injury_detail": "Day-To-Day",
       "stats": {
         "gp": 2,
         "min": 13.0,
@@ -14031,8 +14023,8 @@
       "team_id": "26",
       "team_abbr": "UTAH",
       "position": "F",
-      "status": "ACT",
-      "injury_detail": "",
+      "status": "GTD",
+      "injury_detail": "Day-To-Day",
       "stats": {
         "gp": 1,
         "min": 1.0,
@@ -14590,8 +14582,8 @@
       "team_id": "27",
       "team_abbr": "WSH",
       "position": "F",
-      "status": "GTD",
-      "injury_detail": "Day-To-Day",
+      "status": "ACT",
+      "injury_detail": "",
       "stats": {
         "gp": 5,
         "min": 2.0,
@@ -14663,8 +14655,8 @@
       "team_id": "27",
       "team_abbr": "WSH",
       "position": "C",
-      "status": "ACT",
-      "injury_detail": "",
+      "status": "GTD",
+      "injury_detail": "Day-To-Day",
       "stats": {
         "gp": 33,
         "min": 26.9,
@@ -14782,19 +14774,19 @@
       "event_id": "401910226",
       "date": "2026-12-31T18:00Z",
       "name": "San Antonio Spurs at Charlotte Hornets",
-      "status": "STATUS_SCHEDULED",
+      "status": "STATUS_FINAL",
       "competitors": [
         {
           "team_id": "30",
           "abbr": "CHA",
           "home_away": "home",
-          "score": "0"
+          "score": "93"
         },
         {
           "team_id": "24",
           "abbr": "SA",
           "home_away": "away",
-          "score": "0"
+          "score": "115"
         }
       ]
     },
@@ -14802,19 +14794,19 @@
       "event_id": "401910227",
       "date": "2026-12-31T20:00Z",
       "name": "Milwaukee Bucks at Atlanta Hawks",
-      "status": "STATUS_SCHEDULED",
+      "status": "STATUS_FINAL",
       "competitors": [
         {
           "team_id": "1",
           "abbr": "ATL",
           "home_away": "home",
-          "score": "0"
+          "score": "128"
         },
         {
           "team_id": "15",
           "abbr": "MIL",
           "home_away": "away",
-          "score": "0"
+          "score": "111"
         }
       ]
     },
@@ -14822,19 +14814,19 @@
       "event_id": "401910228",
       "date": "2026-12-31T20:00Z",
       "name": "LA Clippers at Cleveland Cavaliers",
-      "status": "STATUS_SCHEDULED",
+      "status": "STATUS_FINAL",
       "competitors": [
         {
           "team_id": "5",
           "abbr": "CLE",
           "home_away": "home",
-          "score": "0"
+          "score": "135"
         },
         {
           "team_id": "12",
           "abbr": "LAC",
           "home_away": "away",
-          "score": "0"
+          "score": "123"
         }
       ]
     },
@@ -14842,19 +14834,19 @@
       "event_id": "401910229",
       "date": "2026-12-31T20:00Z",
       "name": "Orlando Magic at Indiana Pacers",
-      "status": "STATUS_SCHEDULED",
+      "status": "STATUS_FINAL",
       "competitors": [
         {
           "team_id": "11",
           "abbr": "IND",
           "home_away": "home",
-          "score": "0"
+          "score": "110"
         },
         {
           "team_id": "19",
           "abbr": "ORL",
           "home_away": "away",
-          "score": "0"
+          "score": "135"
         }
       ]
     },
@@ -14862,19 +14854,19 @@
       "event_id": "401910230",
       "date": "2026-12-31T21:00Z",
       "name": "Denver Nuggets at Minnesota Timberwolves",
-      "status": "STATUS_SCHEDULED",
+      "status": "STATUS_HALFTIME",
       "competitors": [
         {
           "team_id": "16",
           "abbr": "MIN",
           "home_away": "home",
-          "score": "0"
+          "score": "53"
         },
         {
           "team_id": "7",
           "abbr": "DEN",
           "home_away": "away",
-          "score": "0"
+          "score": "53"
         }
       ]
     },
