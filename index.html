@@ -320,6 +320,10 @@ window.sophiaColdFallbackApplied = true;
                         <button type="button" data-qp-cat="Bankroll Builder" class="qp-cat-pill px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white transition">Bankroll Builders (1-2L)</button>
                         <button type="button" data-qp-cat="Core Play" class="qp-cat-pill px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white transition">Core Plays (+150–+350)</button>
                         <button type="button" data-qp-cat="Sniper Play" class="qp-cat-pill px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white transition">Sniper (+400–+800)</button>
+                        <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[11px] font-bold text-slate-300 cursor-pointer">
+                            <input id="qpMin28Toggle" type="checkbox" class="accent-emerald-400">
+                            <span>Min 28+ Sim Min</span>
+                        </label>
                         <button type="button" data-qp-cat="Mega Lotto" class="qp-cat-pill px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white transition">Mega Lotto / Floor Stack (6-12L)</button>
                     </div>
 
@@ -1597,6 +1601,19 @@ window.sophiaColdFallbackApplied = true;
             const playerStatUsage = {};
 
             function addSlipObj(category, scope, title, built, isSmart) {
+                if (category === 'Mega Lotto' && built && Array.isArray(built.legs)) {
+                    const teamCounts = {};
+                    const capped = [];
+                    for (const leg of built.legs) {
+                        const tm = leg.teamCode || leg.team || '';
+                        const cnt = teamCounts[tm] || 0;
+                        if (!tm || cnt < 2) {
+                            teamCounts[tm] = cnt + 1;
+                            capped.push(leg);
+                        }
+                    }
+                    if (capped.length >= 2) built.legs = capped;
+                }
                 if (!built || !built.legs || !built.legs.length) return false;
                 const catKey = String(category || '').toUpperCase();
                 const capKey = catKey.includes('BANKROLL') ? 'BANKROLL'
@@ -1954,7 +1971,11 @@ function renderCategorySpotlights(evaluated) {
         }
 
         function renderQuickPlay() {
-            const built = buildQuickPlaySlips();
+            const min28 = !!document.getElementById('qpMin28Toggle')?.checked;
+            const rawBuilt = buildQuickPlaySlips();
+            const built = min28 && Array.isArray(rawBuilt)
+                ? rawBuilt.filter(s => Array.isArray(s.legs) && s.legs.every(l => Number(l.simMin ?? l.sim_min ?? l.minutes ?? 30) >= 28))
+                : rawBuilt;
             const slips = built.slips;
             const highConf = built.highConf;
             const evaluated = slips.filter(s => Boolean(s.ticket));
@@ -2242,6 +2263,12 @@ function renderPlayerLookup() {
             }
 
             document.getElementById('playerLookupGrid').innerHTML = players.map(p => {
+                const l5 = p.l5Hits ?? p.l5_hits ?? '—';
+                const l10 = p.l10Hits ?? p.l10_hits ?? '—';
+                const szn = p.seasonPct ?? p.season_pct ?? '—';
+                const delta = Number(p.l10Avg ?? p.l10_avg ?? 0) - Number(p.seasonAvg ?? p.season_avg ?? 0);
+                const formTag = delta >= 1.2 ? '<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-mono">HOT</span>'
+                    : delta <= -1.2 ? '<span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[10px] font-mono">COLD</span>' : '';
                 const isOut = p.status === 'OUT';
                 const escapedName = p.name.replace(/'/g, "\\'");
                 const _tr = getPlayerTrendStatus(p, _starredEdgeSet);
