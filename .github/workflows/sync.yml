@@ -2,6 +2,7 @@ name: Auto Sync NBA Snapshot
 
 on:
   schedule:
+    - cron: '0 11 * * *'
     - cron: '0 14 * * *'   # ~9:00 AM EST
     - cron: '0 22 * * *'   # ~5:00 PM EST
   workflow_dispatch:       # Lets you hit "Run workflow" manually anytime

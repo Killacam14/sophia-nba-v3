@@ -75,6 +75,7 @@ window.sophiaColdFallbackApplied = true;
                     <p id="headerSlateLabel" class="text-[11px] font-mono text-slate-500">SLATE: CHECKING LOCAL SNAPSHOT</p>
                 </div>
                 <button id="reloadSnapshotBtn" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-xs font-bold text-emerald-300 border border-emerald-500/30 transition">Reload Snapshot</button>
+                    <button id="forceSyncBtn" type="button" class="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-xs font-bold text-amber-200 transition">Sync Now</button>
                 <button id="resetBtn" type="button" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700 transition">Reset Filters</button>
             </div>
         </div>
@@ -1262,6 +1263,27 @@ window.sophiaColdFallbackApplied = true;
             const legPenalty = Math.max(0, legs.length - 3) * 0.25;
             return Math.max(0, Math.min(10, avg - sgpPenalty - legPenalty)).toFixed(1);
         }
+
+        
+        function triggerManualSyncOverride() {
+            const btn = document.getElementById('forceSyncBtn');
+            if (btn) { btn.textContent = 'Syncing…'; btn.disabled = true; }
+            const url = `nba_snapshot.json?cb=${Date.now()}`;
+            fetch(url, { cache: 'no-store' })
+                .then(r => r.ok ? r.json() : null)
+                .then(snap => {
+                    if (snap && typeof applySnapshot === 'function') applySnapshot(snap);
+                    else if (typeof loadSnapshot === 'function') loadSnapshot(true);
+                    else location.reload();
+                })
+                .catch(() => location.reload())
+                .finally(() => {
+                    if (btn) { btn.textContent = 'Sync Now'; btn.disabled = false; }
+                });
+        }
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('forceSyncBtn')?.addEventListener('click', triggerManualSyncOverride);
+        });
 
         function renderBetslip() {
             const count = state.betslip.length;
