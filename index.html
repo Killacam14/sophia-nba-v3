@@ -1532,7 +1532,41 @@ window.sophiaColdFallbackApplied = true;
             return { label: 'NO BOOST', pct: 0, tier: 'skip' };
         }
 
-        function buildQuickPlaySlips() {
+        /* SOPHIA_V31_DIVERSITY_GUARD */
+        function sophiaLegMinutes(leg) {
+            const raw = leg?.simMin ?? leg?.sim_min ?? leg?.projMin ?? leg?.proj_min ?? leg?.minutes ?? leg?.avgMin ?? leg?.avg_min;
+            const n = Number(raw);
+            return Number.isFinite(n) && n > 0 ? n : null;
+        }
+        function sophiaLegKey(leg) {
+            return String(leg?.playerName || leg?.player || '').trim().toLowerCase();
+        }
+        function sophiaLegTeam(leg) {
+            return String(leg?.teamCode || leg?.team || '').trim().toUpperCase();
+        }
+        function sophiaFilterRotationLegs(legs, minFloor = 24) {
+            if (!Array.isArray(legs) || !legs.length) return [];
+            const core = legs.filter(l => {
+                const mins = sophiaLegMinutes(l);
+                return mins === null || mins >= minFloor;
+            });
+            return core.length >= 2 ? core : legs;
+        }
+        function sophiaEnforceTeamCap(legs, maxPerTeam = 2, minKeep = 2) {
+            if (!Array.isArray(legs)) return [];
+            const counts = {};
+            const kept = [];
+            for (const leg of legs) {
+                const tm = sophiaLegTeam(leg);
+                const c = counts[tm] || 0;
+                if (!tm || c < maxPerTeam) {
+                    counts[tm] = c + 1;
+                    kept.push(leg);
+                }
+            }
+            return kept.length >= minKeep ? kept : legs;
+        }
+        const __origBuildQuickPlaySlips = function() {
             const floorProb = Math.min(0.86, Math.max(0.68, (state.hitFloor || 75) / 100));
             const floorPool = getCandidatesForBand(floorProb, 0.66, 0.88);
             const bankrollPool = getCandidatesForBand(0.62, 0.48, 0.78);
@@ -1990,6 +2024,50 @@ function renderCategorySpotlights(evaluated) {
                 <span style="padding:4px 10px;border-radius:999px;border:1px solid ${tone};color:${tone};font-weight:700;font-size:12px;">★ Ticket Sophia ${score.toFixed(1)} / 10</span>
                 <span style="padding:4px 10px;border-radius:999px;border:1px solid ${boostColor};color:${boostColor};font-weight:700;font-size:12px;">${rec.label}</span>
             </div>`;
+        }
+        function buildQuickPlaySlips() {
+            const rawSlips = __origBuildQuickPlaySlips();
+            if (!Array.isArray(rawSlips)) return rawSlips;
+            const usedPlayers = new Set();
+            const seenSignatures = new Set();
+            const output = [];
+
+            for (const slip of rawSlips) {
+                if (!slip || !Array.isArray(slip.legs)) continue;
+                const isLotto = String(slip.category || '').toLowerCase().includes('lotto');
+                let legs = sophiaFilterRotationLegs(slip.legs, isLotto ? 22 : 24);
+                if (isLotto) {
+                    legs = sophiaEnforceTeamCap(legs, 2, Math.min(4, slip.legs.length));
+                }
+
+                // Prefer unseen players across Core/Sniper cards; fall back if pool starves
+                const fresh = [];
+                const repeats = [];
+                for (const leg of legs) {
+                    const key = sophiaLegKey(leg);
+                    if (key && !usedPlayers.has(key)) fresh.push(leg);
+                    else repeats.push(leg);
+                }
+                const needed = Math.min(legs.length, Math.max(2, fresh.length));
+                const picked = fresh.length >= Math.min(3, legs.length)
+                    ? fresh.slice(0, legs.length)
+                    : fresh.concat(repeats).slice(0, legs.length);
+
+                const sig = picked.map(l => `${sophiaLegKey(l)}:${l.stat || l.market || ''}`).sort().join('|');
+                if (!isLotto && seenSignatures.has(sig) && output.length > 0) {
+                    continue;
+                }
+                seenSignatures.add(sig);
+
+                if (!isLotto) {
+                    picked.forEach(l => {
+                        const k = sophiaLegKey(l);
+                        if (k) usedPlayers.add(k);
+                    });
+                }
+                output.push({ ...slip, legs: picked });
+            }
+            return output;
         }
 
         function renderQuickPlay() {
