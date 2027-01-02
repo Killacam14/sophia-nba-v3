@@ -668,3 +668,24 @@ def grade_ledger_from_boxscores(ledger_path="ledger.json", snapshot_path="nba_sn
     if graded:
         lp.write_text(json.dumps(ledger, indent=2), encoding="utf-8")
     return {"graded": graded}
+
+
+# --- SOPHIA V3.1 GUARDRAILS ---
+def dampen_multiplier(mult: float, damp: float = 0.55) -> float:
+    if mult <= 1.0:
+        return mult
+    return 1.0 + (mult - 1.0) * damp
+
+def cap_projected_mean(stat: str, season_avg: float, raw_proj: float, is_starter_jump: bool = False) -> float:
+    stat = (stat or "").upper()
+    if stat == "PTS" and season_avg >= 25.0:
+        return min(raw_proj, min(season_avg * 1.12, season_avg + 4.0))
+    if stat in {"REB", "AST"} and not is_starter_jump:
+        return min(raw_proj, season_avg + 1.5)
+    return raw_proj
+
+def realistic_ev(sim_hit_prob: float, book_implied_prob: float, decimal_odds: float) -> dict:
+    gap = abs(sim_hit_prob - book_implied_prob)
+    blended = (0.65 * sim_hit_prob + 0.35 * book_implied_prob) if gap > 0.08 else sim_hit_prob
+    ev = (blended * decimal_odds) - 1.0
+    return {"blended_prob": blended, "ev": ev, "outlier_flag": gap > 0.08 and ev > 0.10}

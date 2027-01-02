@@ -237,6 +237,10 @@ window.sophiaColdFallbackApplied = true;
                                 <p class="text-[10px] font-mono uppercase text-slate-400">Ticket EV</p>
                                 <p id="slipTicketEv" class="font-mono text-base font-extrabold text-emerald-400 mt-0.5">—</p>
                             </div>
+                            <div>
+                                <p class="text-[10px] font-mono uppercase text-slate-400">Ticket Sophia</p>
+                                <p id="slipSophiaScore" class="font-mono text-base font-extrabold text-amber-300 mt-0.5">—</p>
+                            </div>
                         </div>
 
                         <div class="lg:col-span-6 flex flex-wrap items-center lg:justify-end gap-2.5">
@@ -1243,6 +1247,18 @@ window.sophiaColdFallbackApplied = true;
             renderBetslip();
         }
 
+        
+        /* SOPHIA_V31_TICKET_SCORE */
+        function computeTicketSophiaScore(legs = []) {
+            if (!Array.isArray(legs) || !legs.length) return null;
+            const scores = legs.map(l => Number(l.sophiaScore ?? l.sophia_score ?? 6.5));
+            const avg = scores.reduce((a, b) => a + b, 0) / scores.length;
+            const games = legs.map(l => l.gameId || l.game || "").filter(Boolean);
+            const sgpPenalty = (games.length - new Set(games).size) * 0.35;
+            const legPenalty = Math.max(0, legs.length - 3) * 0.25;
+            return Math.max(0, Math.min(10, avg - sgpPenalty - legPenalty)).toFixed(1);
+        }
+
         function renderBetslip() {
             const count = state.betslip.length;
             document.getElementById('slipLegCountBadge').textContent = `${count} Leg${count === 1 ? '' : 's'}`;
@@ -1263,6 +1279,7 @@ window.sophiaColdFallbackApplied = true;
                 document.getElementById('slipSimHitRate').textContent = '—';
                 document.getElementById('slipFairTicketOdds').textContent = '—';
                 document.getElementById('slipTicketEv').textContent = '—';
+                document.getElementById('slipSophiaScore').textContent = '—';
                 document.getElementById('slipToWinVal').textContent = '$0.00';
                 document.getElementById('slipExpProfitVal').textContent = '$0.00';
                 return;
@@ -1271,6 +1288,9 @@ window.sophiaColdFallbackApplied = true;
             const boostPct = parseFloat(document.getElementById('profitBoostSelect').value) || 0;
             const wager = Math.max(1, parseFloat(document.getElementById('wagerInput').value) || 10);
             const ticket = evaluateWholeTicketAndFlags(state.betslip, boostPct);
+            const ticketSophia = computeTicketSophiaScore(state.betslip);
+            const sophiaEl = document.getElementById('slipSophiaScore');
+            if (sophiaEl) sophiaEl.textContent = ticketSophia ? `${ticketSophia} / 10` : '—';
             if (!ticket) return;
 
             document.getElementById('slipTypeBadge').textContent = ticket.isSgpPlus
